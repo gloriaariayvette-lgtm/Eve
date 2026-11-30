@@ -168,7 +168,7 @@ the bars and code are ours.
 | G86 learned gaze at GPU size | 15 runs, dev seeds | 0 of 4: learned sensors bunch together (spread .04 vs random 1.09); random walk .905 beat learned .793 | out (synthetic only) |
 | V2 motion tokens (new) | a small reader (12.4 M parameters) learns 8 extra tokens from his own four frames' tokens; his mind frozen | **5 of 5**: .969 vs his eyes .715 and shuffled sham .813; reversed .953; new shapes .746 vs .684; still colours 1.00 vs 1.00 | **in, opt-in** (below) |
 | N2 fovea on what changed (new) | a second, close-up image of where the frame changed, small and large objects | 3 of 4: small objects .820 vs bar .85 (his eyes .328, sham .301); large .922 vs .742 | out, a near miss: the close-up lifts small objects from .33 to .82 but not to the bar |
-| F1 difference tokens (Fable) | his own tokens for frames 2 to 4 minus the frame before, with one learned scale | running on the pod (Nov 30); scored once against bars d1-d6 in PREREG-POD-FABLE-1 | not yet |
+| F1 difference tokens (Fable) | his own tokens for frames 2 to 4 minus the frame before, with one learned scale | 2 of 6: .723 vs bar .90 (his eyes .699, sham .711); reversed .668; new shapes .652 vs .691; still colours 1.00 vs 1.00 | out: raw token differences added almost nothing; a learned reader (V2) was needed |
 
 **Motion tokens (V2), wired opt-in.** What passed: a reader that looks at his own native tokens for
 the last four frames and writes 8 tokens in his embedding space, entered right after the newest
