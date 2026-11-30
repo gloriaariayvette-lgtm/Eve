@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Voice input using Android's SpeechRecognizer.
  *
- * Uses the INMO Air3's 4 built-in microphones for speech-to-text.
+ * Uses the glasses' built-in microphones (4 on INMO Air3, 3 on RayNeo X3 Pro).
  * Supports continuous listening with auto-restart, or push-to-talk mode.
  */
 class SpeechInput(private val context: Context) {
@@ -43,8 +43,16 @@ class SpeechInput(private val context: Context) {
     /**
      * Initialize the speech recognizer.
      */
+    /**
+     * False when the device has no speech-recognition service. Expected on glasses without
+     * Google services (RayNeo documents none); LIVE mode streams audio to x.ai instead.
+     */
+    var isAvailable: Boolean = false
+        private set
+
     fun initialize() {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+        isAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+        if (!isAvailable) {
             Log.e(TAG, "Speech recognition not available on this device")
             _state.value = ListenState.ERROR
             return
@@ -68,6 +76,10 @@ class SpeechInput(private val context: Context) {
      * Start listening for speech (single utterance or continuous).
      */
     fun startListening(continuous: Boolean = false) {
+        if (recognizer == null) {
+            _state.value = ListenState.ERROR
+            return
+        }
         continuousMode = continuous
         _state.value = ListenState.LISTENING
         _partialText.value = ""

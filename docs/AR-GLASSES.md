@@ -1,5 +1,9 @@
 # The glasses
 
+> **2026-11-30: RayNeo X3 Pro.** The glasses are now RayNeo. What differs from the INMO
+> Air3, what changed in `air3/`, and the ordered next steps are in **[RAYNEO.md](RAYNEO.md)**.
+> The INMO material below still holds for that pair.
+
 Everything currently known about putting Vintos on the INMO Air3 — what is built,
 what is decided, and what is still open. This is the document to read first if you
 are picking this up cold.

@@ -53,6 +53,13 @@ transparent. Only the elements emit:
    - Vintos app secret — the same `X-Vintos-Secret` the phone app uses
    - MiniMax key + voice — optional, only for spoken replies in GEMMA mode
 
+## RayNeo X3 Pro
+
+The same app runs on RayNeo's X-series. It draws the HUD once per eye and takes the temple
+touchpad: single tap = push-to-talk, double tap = live call, triple tap = settings, swipe =
+stop speech. Set-up over adb and the full checklist are in
+**[../docs/RAYNEO.md](../docs/RAYNEO.md)**.
+
 ## Controls (on the Air3)
 
 | Action | Effect |

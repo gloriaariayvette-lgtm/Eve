@@ -54,6 +54,8 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
     var minimaxKey by remember(currentSettings) { mutableStateOf(currentSettings.minimaxApiKey) }
     var minimaxVoice by remember(currentSettings) { mutableStateOf(currentSettings.minimaxVoice) }
     var continuousListen by remember(currentSettings) { mutableStateOf(currentSettings.continuousListen) }
+    var glasses by remember(currentSettings) { mutableStateOf(currentSettings.glasses) }
+    var mirror by remember(currentSettings) { mutableStateOf(currentSettings.binocularMirror) }
 
     Box(
         modifier = Modifier
@@ -137,6 +139,28 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                 )
             }
 
+            // Glasses profile and two-eye mirror. Tap to cycle; "auto" follows the device.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Glasses", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { glasses = cycle(glasses, listOf("auto", "inmo", "rayneo")) }) {
+                    Text(glasses, color = Color.White)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Two-eye mirror", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { mirror = cycle(mirror, listOf("auto", "on", "off")) }) {
+                    Text(mirror, color = Color.White)
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
 
             // Save button
@@ -144,12 +168,14 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                 onClick = {
                     scope.launch {
                         store.saveAll(
-                            SettingsStore.Settings(
+                            currentSettings.copy(
                                 vintosUrl = vintosUrl.trim().ifBlank { SettingsStore.DEFAULT_URL },
                                 vintosSecret = vintosSecret.trim(),
                                 minimaxApiKey = minimaxKey.trim(),
                                 minimaxVoice = minimaxVoice.trim().ifBlank { "Wise_Woman" },
                                 continuousListen = continuousListen,
+                                glasses = glasses,
+                                binocularMirror = mirror,
                             )
                         )
                         onDone()
@@ -175,3 +201,7 @@ private fun velarisTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
     unfocusedTextColor = Color(0xFFCCCCDD),
 )
+
+/** Next value in a small fixed list, wrapping; unknown values restart at the first. */
+private fun cycle(current: String, options: List<String>): String =
+    options[(options.indexOf(current) + 1) % options.size]

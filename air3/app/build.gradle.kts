@@ -28,6 +28,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true   // BuildConfig.DEBUG gates the adb set-up extras in MainActivity
     }
 
     compileOptions {
@@ -58,8 +59,8 @@ dependencies {
     // OkHttp (HTTP + WebSocket)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // JSON
-    implementation("org.json:json:20240303")
+    // JSON: org.json ships inside Android itself. A second copy from Maven triggers lint's
+    // DuplicatePlatformClasses error, which fails release builds, so it is not declared here.
 
     // DataStore (settings persistence)
     implementation("androidx.datastore:datastore-preferences:1.1.1")

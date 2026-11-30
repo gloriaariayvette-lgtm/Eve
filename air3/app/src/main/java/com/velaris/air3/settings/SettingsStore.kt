@@ -28,6 +28,8 @@ class SettingsStore(private val context: Context) {
         val MINIMAX_API_KEY = stringPreferencesKey("minimax_api_key")
         val MINIMAX_VOICE = stringPreferencesKey("minimax_voice")
         val CONTINUOUS_LISTEN = booleanPreferencesKey("continuous_listen")
+        val GLASSES = stringPreferencesKey("glasses")              // auto | inmo | rayneo
+        val MIRROR = stringPreferencesKey("binocular_mirror")      // auto | on | off
     }
 
     data class Settings(
@@ -36,6 +38,8 @@ class SettingsStore(private val context: Context) {
         val minimaxApiKey: String = "",
         val minimaxVoice: String = "Wise_Woman",
         val continuousListen: Boolean = false,
+        val glasses: String = "auto",
+        val binocularMirror: String = "auto",
     ) {
         /** The house refuses avatar chat and live calls without the secret. */
         val isConfigured: Boolean
@@ -49,6 +53,8 @@ class SettingsStore(private val context: Context) {
             minimaxApiKey = prefs[MINIMAX_API_KEY] ?: "",
             minimaxVoice = prefs[MINIMAX_VOICE] ?: "Wise_Woman",
             continuousListen = prefs[CONTINUOUS_LISTEN] ?: false,
+            glasses = prefs[GLASSES] ?: "auto",
+            binocularMirror = prefs[MIRROR] ?: "auto",
         )
     }
 
@@ -59,6 +65,8 @@ class SettingsStore(private val context: Context) {
             prefs[MINIMAX_API_KEY] = settings.minimaxApiKey
             prefs[MINIMAX_VOICE] = settings.minimaxVoice
             prefs[CONTINUOUS_LISTEN] = settings.continuousListen
+            prefs[GLASSES] = settings.glasses
+            prefs[MIRROR] = settings.binocularMirror
         }
     }
 }
