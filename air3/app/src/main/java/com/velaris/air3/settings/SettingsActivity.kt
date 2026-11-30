@@ -62,6 +62,8 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
     var eyes by remember(currentSettings) { mutableStateOf(currentSettings.eyes) }
     var eyesUrl by remember(currentSettings) { mutableStateOf(currentSettings.eyesUrl) }
     var eyesSecret by remember(currentSettings) { mutableStateOf(currentSettings.eyesSecret) }
+    var eyesRecall by remember(currentSettings) { mutableStateOf(currentSettings.eyesRecall) }
+    var voiceOut by remember(currentSettings) { mutableStateOf(currentSettings.voiceOut) }
 
     Box(
         modifier = Modifier
@@ -189,6 +191,26 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                     Text(eyes, color = Color.White)
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("His camera memory in each look", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { eyesRecall = cycle(eyesRecall, listOf("on", "off")) }) {
+                    Text(eyesRecall, color = Color.White)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("His voice plays on", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { voiceOut = cycle(voiceOut, listOf("bluetooth", "glasses")) }) {
+                    Text(voiceOut, color = Color.White)
+                }
+            }
             OutlinedTextField(
                 value = eyesUrl,
                 onValueChange = { eyesUrl = it },
@@ -228,6 +250,8 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                                 eyes = eyes,
                                 eyesUrl = eyesUrl.trim(),
                                 eyesSecret = eyesSecret.trim(),
+                                eyesRecall = eyesRecall,
+                                voiceOut = voiceOut,
                             )
                         )
                         onDone()

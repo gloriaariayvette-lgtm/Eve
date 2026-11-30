@@ -1,6 +1,8 @@
 package com.velaris.air3.voice
 
+import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
@@ -20,10 +22,25 @@ import java.nio.ByteOrder
  *
  * stop() drops what is queued and cuts the clip that is playing; clips enqueued after stop()
  * play normally.
+ *
+ * Each clip goes to the output [voiceOut] picks (AudioRoutes): the Bluetooth earbuds when they are
+ * connected, else the glasses' speakers. It plays as a media stream so the earbuds stay on full-
+ * quality A2DP. The route is chosen per clip, so earbuds connected mid-call are used from the next
+ * sentence on.
  */
-class WavPlayer(scope: CoroutineScope) {
+class WavPlayer(val context: Context, scope: CoroutineScope) {
 
-    companion object { private const val TAG = "WavPlayer" }
+    companion object {
+        private const val TAG = "WavPlayer"
+        private const val BLUETOOTH_TAIL_MS = 250L   // what is still in the earbuds' buffer when the head position ends
+    }
+
+    /** "bluetooth" (default: earbuds when connected) or "glasses" (always the glasses' speakers). */
+    @Volatile var voiceOut: String = "bluetooth"
+
+    private val _route = MutableStateFlow("")
+    /** Where the last clip went, in a few words for the HUD. */
+    val route: StateFlow<String> = _route
 
     /** One parsed clip: 16-bit little-endian PCM, interleaved. */
     class Clip(val sampleRate: Int, val channels: Int, val pcm16: ByteArray)
@@ -70,10 +87,11 @@ class WavPlayer(scope: CoroutineScope) {
         val frames = clip.pcm16.size / (2 * clip.channels)
         if (frames == 0) return true
         val mask = if (clip.channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+        val device: AudioDeviceInfo? = try { AudioRoutes.voiceOut(context, voiceOut) } catch (_: Exception) { null }
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)                // media, so Bluetooth stays on A2DP
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(clip.sampleRate)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(mask).build())
@@ -81,6 +99,8 @@ class WavPlayer(scope: CoroutineScope) {
                 .setTransferMode(AudioTrack.MODE_STATIC).build()
         } catch (e: Exception) { Log.e(TAG, "AudioTrack failed: ${e.message}"); return false }
         return try {
+            if (device != null && !track.setPreferredDevice(device)) Log.w(TAG, "could not route to ${device.productName}")
+            _route.value = AudioRoutes.describe(device)
             track.write(clip.pcm16, 0, clip.pcm16.size)
             current = track
             track.play()
@@ -91,6 +111,7 @@ class WavPlayer(scope: CoroutineScope) {
                 if (item.generation != generation) return false
                 delay(20); waited += 20
             }
+            if (AudioRoutes.isBluetooth(device)) delay(BLUETOOTH_TAIL_MS)
             item.generation == generation
         } finally {
             current = null

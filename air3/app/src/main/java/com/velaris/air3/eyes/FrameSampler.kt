@@ -105,6 +105,9 @@ class Resampler24to16 {
     private val carry = ArrayList<Short>(3)
     private var prev = 0
 
+    /** Start a new signal (after a gap in the sound), so nothing of the last one is carried over. */
+    fun reset() { carry.clear(); prev = 0 }
+
     fun push(input: ShortArray): ShortArray {
         val all = ShortArray(carry.size + input.size)
         for (i in carry.indices) all[i] = carry[i]

@@ -45,8 +45,8 @@ def tiny_png():
 class FakeService:
     """Stand-in for the native video service; records what reached it."""
 
-    def __init__(self, sha=SHA, answer_sha=SHA):
-        self.sha, self.answer_sha = sha, answer_sha
+    def __init__(self, sha=SHA, answer_sha=SHA, mamepa=None):
+        self.sha, self.answer_sha, self.mamepa = sha, answer_sha, mamepa
         self.received = []
         self.active = None
         fake = self
@@ -73,7 +73,7 @@ class FakeService:
                             "soft_tokens_per_frame": 70,
                             "shared_audio_timeline": True,
                             "raw_frames_retained": False,
-                            "camera_mamepa": None,
+                            "camera_mamepa": fake.mamepa,
                         },
                     )
                 self.reply(404, {"error": "Unknown endpoint"})
@@ -119,6 +119,8 @@ class FakeService:
                         {
                             "text": "A red square on a desk.",
                             "transcript": "what is this",
+                            "transcript_confidence": 0.81,
+                            "no_speech_captured": False,
                             "finish_reason": "stop",
                             "window": [{"kind": "frame"}] * 3,
                             "checkpoint_sha256": fake.answer_sha,
@@ -304,3 +306,158 @@ def test_secret_file_must_be_private(tmp_path):
         eyes_relay.read_secret(type("A", (), {"secret_file": str(f)})())
     os.chmod(f, 0o600)
     assert eyes_relay.read_secret(type("A", (), {"secret_file": str(f)})()) == SECRET
+
+
+MAMEPA = "b" * 64
+
+
+def relay_on(fake, **kwargs):
+    inpainter = kwargs.pop("inpainter", None)
+    upstream = eyes_relay.Upstream(fake.url, SHA, timeout=10, **kwargs)
+    relay = eyes_relay.Relay(upstream, SECRET, inpainter)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), eyes_relay.make_handler(relay))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def test_camera_memory_required_when_named():
+    fake = FakeService(mamepa=None)
+    server, url = relay_on(fake, expected_mamepa=MAMEPA)
+    try:
+        status, body = call(url, "/eyes/start", {"feed": "rayneo-x3-pro"})
+        assert status == 502 and "camera memory" in body["error"]
+        assert fake.received == []  # no stream opened without his camera memory
+    finally:
+        server.shutdown(), server.server_close(), fake.close()
+
+
+def test_camera_memory_reported_and_recall_forwarded():
+    fake = FakeService(mamepa=MAMEPA)
+    server, url = relay_on(fake, expected_mamepa=MAMEPA)
+    try:
+        status, health = call(url, "/eyes/health")
+        assert (
+            status == 200 and health["camera_mamepa"] == MAMEPA and health["g21_inpainter"] is False
+        )
+        sid = call(url, "/eyes/start", {"feed": "rayneo-x3-pro"})[1]["session_id"]
+        status, answer = call(
+            url,
+            "/eyes/ask",
+            {"session_id": sid, "question": "What did she say?", "max_tokens": 32, "recall": True},
+        )
+        assert status == 200
+        assert answer["transcript"] == "what is this" and answer["no_speech_captured"] is False
+        assert fake.received[-1][1]["recall"] is True
+    finally:
+        server.shutdown(), server.server_close(), fake.close()
+
+
+def test_g21_repairs_only_frames_it_touches():
+    fake = FakeService()
+    seen = []
+
+    def inpainter(raw):
+        seen.append(raw)
+        if raw == b"occluded":
+            return b"repaired-png", {"touched": True, "patches": 3}
+        return raw, {"touched": False, "patches": 0}
+
+    server, url = relay_on(fake, inpainter=inpainter)
+    try:
+        assert call(url, "/eyes/health")[1]["g21_inpainter"] is True
+        sid = call(url, "/eyes/start", {})[1]["session_id"]
+        clean = base64.b64encode(b"clean-frame").decode()
+        status, receipt = call(url, "/eyes/frame", {"session_id": sid, "image": clean})
+        assert status == 200 and "g21_repaired_patches" not in receipt
+        assert fake.received[-1][1]["image"] == clean  # same bytes when untouched
+        hurt = base64.b64encode(b"occluded").decode()
+        status, receipt = call(url, "/eyes/frame", {"session_id": sid, "image": hurt})
+        assert status == 200 and receipt["g21_repaired_patches"] == 3
+        assert base64.b64decode(fake.received[-1][1]["image"]) == b"repaired-png"
+        assert seen == [b"clean-frame", b"occluded"]
+    finally:
+        server.shutdown(), server.server_close(), fake.close()
+
+
+def test_g21_fault_lets_the_frame_through():
+    fake = FakeService()
+
+    def broken(raw):
+        raise RuntimeError("bad weights")
+
+    server, url = relay_on(fake, inpainter=broken)
+    try:
+        sid = call(url, "/eyes/start", {})[1]["session_id"]
+        img = base64.b64encode(b"frame").decode()
+        assert call(url, "/eyes/frame", {"session_id": sid, "image": img})[0] == 200
+        assert fake.received[-1][1]["image"] == img
+    finally:
+        server.shutdown(), server.server_close(), fake.close()
+
+
+FAKE_G21 = """
+import numpy as np
+from PIL import Image
+GRID, PS, SUB = 8, 16, 4
+DIM = SUB * SUB * 3
+
+def to_patches(img):
+    a = np.asarray(img.convert("RGB").resize((GRID * PS, GRID * PS)), np.float32) / 255.0
+    a = a.reshape(GRID, PS, GRID, PS, 3).transpose(0, 2, 1, 3, 4)
+    a = a.reshape(GRID, GRID, SUB, PS // SUB, SUB, PS // SUB, 3).mean((3, 5))
+    return a.reshape(GRID, GRID, DIM)
+
+class Inpainter:
+    loads = 0
+    def load(self, path):
+        Inpainter.loads += 1
+        return self
+    def repair(self, E):
+        norms = np.linalg.norm(E, axis=-1)
+        M = norms < 0.05
+        touched = M.reshape(len(E), -1).sum(1) >= 2
+        out = E.copy()
+        out[M] = 0.5                      # grey fill stands in for the trained conv
+        return out, M, touched
+"""
+
+
+def test_g21_hook_with_the_cards_interface(tmp_path):
+    pytest.importorskip("numpy")
+    pytest.importorskip("PIL")
+    import io
+
+    import g21_hook
+    from PIL import Image
+
+    (tmp_path / "g21_inpaint.py").write_text(FAKE_G21)
+    weights = tmp_path / "g21-inpainter.pt"
+    weights.write_bytes(b"weights")
+    repair = g21_hook.load_inpainter(str(tmp_path), str(weights))
+
+    def png(img):
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        return buf.getvalue()
+
+    clean = png(Image.new("RGB", (128, 96), (200, 180, 160)))
+    out, info = repair(clean)
+    assert out is clean and info["touched"] is False
+
+    img = Image.new("RGB", (128, 96), (200, 180, 160))
+    img.paste((0, 0, 0), (0, 0, 48, 24))  # a blacked-out block in the top-left corner
+    out, info = repair(png(img))
+    assert info["touched"] is True and info["patches"] >= 2
+    fixed = Image.open(io.BytesIO(out)).convert("RGB")
+    assert fixed.size == (128, 96) and fixed.getpixel((4, 4)) != (0, 0, 0)
+    assert fixed.getpixel((100, 80)) == (200, 180, 160)  # untouched patches keep their pixels
+
+
+def test_g21_hook_refuses_missing_files(tmp_path):
+    import g21_hook
+
+    with pytest.raises(ValueError):
+        g21_hook.load_inpainter(str(tmp_path), str(tmp_path / "none.pt"))
+    (tmp_path / "w.pt").write_bytes(b"x")
+    with pytest.raises(ValueError):
+        g21_hook.load_inpainter(str(tmp_path), str(tmp_path / "w.pt"))

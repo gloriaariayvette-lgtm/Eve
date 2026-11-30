@@ -18,7 +18,8 @@ class EyesError(val status: Int, message: String) : Exception(message)
  *   POST /eyes/start    {feed}                            -> {session_id}
  *   POST /eyes/frame    {session_id, at, image, soft_tokens}
  *   POST /eyes/audio    {session_id, at, audio}           (16 kHz mono PCM16, at most 8 s)
- *   POST /eyes/ask      {session_id, question, max_tokens, recent_seconds} -> {text, ...}
+ *   POST /eyes/ask      {session_id, question, max_tokens, recent_seconds, recall}
+ *                       -> {text, transcript, no_speech_captured, ...}
  *   POST /eyes/finish | /eyes/abort {session_id}
  *
  * `at` is seconds since the stream started, on the glasses' own clock.
@@ -64,9 +65,10 @@ class EyesClient(baseUrl: String, private val secret: String) {
         call("/eyes/audio", JSONObject().put("session_id", sid()).put("at", at)
             .put("audio", Base64.encodeToString(pcm16k, Base64.NO_WRAP)))
 
-    fun ask(question: String, maxTokens: Int, recentSeconds: Double?): JSONObject {
+    fun ask(question: String, maxTokens: Int, recentSeconds: Double?, recall: Boolean = false): JSONObject {
         val body = JSONObject().put("session_id", sid()).put("question", question).put("max_tokens", maxTokens)
         if (recentSeconds != null) body.put("recent_seconds", recentSeconds)
+        if (recall) body.put("recall", true)
         return call("/eyes/ask", body)
     }
 

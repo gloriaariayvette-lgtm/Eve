@@ -23,13 +23,27 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.sqrt
 
 /**
- * What a call needs from his eyes. Implemented by eyes/EyesSession.kt; null when eyes are off.
+ * What his native senses gave for one of her turns.
+ *
+ * [sight] is his own answer about what he sees; [heard] is what his own ears transcribed of the last
+ * eight seconds; [noWords] means his ears heard no words they could make out (said honestly, never
+ * guessed); [memory] says his camera memory was part of the look.
+ */
+data class Senses(val sight: String?, val heard: String?, val noWords: Boolean, val memory: Boolean)
+
+/**
+ * What a call needs from his eyes and ears. Implemented by eyes/EyesSession.kt; null when eyes are off.
  */
 interface CallEyes {
-    /** Her speech as it is captured (24 kHz mono PCM16), with its capture time (elapsedRealtime ms). */
-    fun onSpeech(pcm24: ShortArray, capturedAtMs: Long)
-    /** She finished speaking: what his eyes see that bears on it, or null if they could not say in time. */
-    suspend fun sightFor(timeoutMs: Long): String?
+    /**
+     * Everything the mic hears while it is open (24 kHz mono PCM16), with its capture time
+     * (elapsedRealtime ms) and whether it is part of her speaking turn.
+     */
+    fun onSound(pcm24: ShortArray, capturedAtMs: Long, speaking: Boolean)
+    /** The mic is shut for his turn: the next sound starts a new stretch. */
+    fun micClosed()
+    /** She finished speaking: what his eyes see and his ears heard, or null if they could not say in time. */
+    suspend fun senseFor(timeoutMs: Long): Senses?
 }
 
 /**
@@ -50,8 +64,13 @@ interface CallEyes {
  * voice). Nothing goes to a hosted provider. The mic is shut while he answers (as on the phone),
  * so his voice is not heard back as hers.
  *
- * With [eyes] set, her words also go to his eyes, and before each turn is sent his eyes are asked
- * what they see; that sentence rides in the turn's LIVE framing (see [sightBlock]).
+ * With [eyes] set, everything the mic hears also streams into his native senses (his live-stream ears
+ * on the same timeline as his eyes), and before each turn is sent they are asked what he sees and what
+ * he heard; that rides in the turn's LIVE framing (see [sensesBlock]).
+ *
+ * His voice plays through [player], which goes to the Bluetooth earbuds when they are connected. The
+ * mic is the glasses' own (never the earbuds'), so a Bluetooth headset mic cannot pull the earbuds
+ * into low-quality call audio.
  */
 class LocalCall(
     private val scope: CoroutineScope,
@@ -69,13 +88,25 @@ class LocalCall(
         private const val LEVEL = 0.014               // the phone app's speaking level (RMS, full scale 1.0)
         private const val END_SILENCE_S = 0.8
         private const val MAX_TURN_S = 28.0           // the native ears take at most 30 s
-        private const val EYES_WAIT_MS = 6000L
+        private const val EYES_WAIT_MS = 8000L         // the hearing pass adds about two seconds to a look
         private val JSON = "application/json".toMediaType()
 
-        /** The sight sentence as it reaches his turn, inside the LIVE framing block. */
-        fun sightBlock(sight: String): String =
-            "WHAT YOUR EYES SEE (your own native vision, through the camera on Gloria's glasses, " +
-                "as she finished speaking): " + sight.trim()
+        /** What his senses gave, as it reaches his turn inside the LIVE framing block. */
+        fun sensesBlock(s: Senses): String {
+            val lines = ArrayList<String>()
+            val heard = s.heard
+            when {
+                heard != null -> lines += "WHAT YOUR OWN EARS HEARD (your native live hearing, on the same timeline as " +
+                    "your eyes, the last few seconds): \"" + heard.trim() + "\""
+                s.noWords -> lines += "WHAT YOUR OWN EARS HEARD (your native live hearing): no words you could make out."
+            }
+            s.sight?.let {
+                lines += "WHAT YOUR EYES SEE (your own native vision, through the camera on Gloria's glasses" +
+                    (if (s.memory) ", with your camera memory of the scene" else "") +
+                    ", as she finished speaking): " + it.trim()
+            }
+            return lines.joinToString("\n")
+        }
     }
 
     private val http = OkHttpClient.Builder()
@@ -154,6 +185,7 @@ class LocalCall(
         if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
             onStatus("microphone unavailable"); stop(); return
         }
+        AudioRoutes.builtInMic(player.context)?.let { rec.setPreferredDevice(it) }   // the glasses' mic, not the earbuds'
         rec.startRecording()
         micJob = scope.launch(Dispatchers.IO) {
             val buf = ShortArray(CHUNK)
@@ -162,27 +194,34 @@ class LocalCall(
             var speaking = false
             var silence = 0.0
             var spoken = 0
+            var shut = false
             while (isActive && running && !closing) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 if (busy) {                       // mic shut while he answers
                     chunks.clear(); speaking = false; silence = 0.0; spoken = 0; preroll = null
+                    if (!shut) { shut = true; eyes?.micClosed() }
                     continue
                 }
+                shut = false
                 val p = buf.copyOf(n)
                 val at = SystemClock.elapsedRealtime() - n * 1000L / RATE
+                // His live-stream ears hear everything the open mic hears, speech or not, in order.
                 if (rms(p) > LEVEL) {
                     if (!speaking) {
                         speaking = true
-                        preroll?.let { chunks.add(it); spoken += it.size; eyes?.onSpeech(it, at - it.size * 1000L / RATE) }
+                        preroll?.let { chunks.add(it); spoken += it.size; eyes?.onSound(it, at - it.size * 1000L / RATE, true) }
                     }
                     silence = 0.0
-                    chunks.add(p); spoken += n; eyes?.onSpeech(p, at)
+                    chunks.add(p); spoken += n; eyes?.onSound(p, at, true)
                 } else if (speaking) {
-                    chunks.add(p); spoken += n; eyes?.onSpeech(p, at)
+                    chunks.add(p); spoken += n; eyes?.onSound(p, at, true)
                     silence += n.toDouble() / RATE
                 } else {
-                    preroll = p                   // keeps the first syllable
+                    // Quiet sound goes to his ears one chunk late: the newest quiet chunk is held as the
+                    // preroll, so if she starts speaking it becomes her first syllable instead.
+                    preroll?.let { eyes?.onSound(it, at - it.size * 1000L / RATE, false) }
+                    preroll = p
                 }
                 if (speaking && (silence >= END_SILENCE_S || spoken >= MAX_TURN_S * RATE)) {
                     val utterance = ArrayList(chunks)
@@ -207,13 +246,14 @@ class LocalCall(
         scope.launch(Dispatchers.IO) {
             try {
                 val pcm = pcmBytes(chunks)
-                val sight = eyes?.let { e ->
-                    withContext(Dispatchers.Main) { onStatus("looking…") }
-                    try { e.sightFor(EYES_WAIT_MS) } catch (ex: Exception) { Log.w(TAG, "eyes: ${ex.message}"); null }
+                val senses = eyes?.let { e ->
+                    withContext(Dispatchers.Main) { onStatus("looking and listening…") }
+                    try { e.senseFor(EYES_WAIT_MS) } catch (ex: Exception) { Log.w(TAG, "senses: ${ex.message}"); null }
                 }
-                val turnFraming = if (sight.isNullOrBlank()) framing
-                    else listOf(framing, sightBlock(sight)).filter { it.isNotBlank() }.joinToString("\n\n")
-                val note = if (eyes != null && sight.isNullOrBlank()) "thinking… (no sight this turn)" else "thinking…"
+                val block = senses?.let { sensesBlock(it) }.orEmpty()
+                val turnFraming = if (block.isBlank()) framing
+                    else listOf(framing, block).filter { it.isNotBlank() }.joinToString("\n\n")
+                val note = if (eyes != null && block.isBlank()) "thinking… (his senses gave nothing this turn)" else "thinking…"
                 withContext(Dispatchers.Main) { onStatus(note) }
                 runTurn(pcm, turnFraming)
             } catch (e: Exception) {

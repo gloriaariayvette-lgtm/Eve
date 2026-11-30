@@ -35,6 +35,8 @@ class SettingsStore(private val context: Context) {
         val EYES_URL = stringPreferencesKey("eyes_url")            // the eyes relay on the Mac
         val EYES_SECRET = stringPreferencesKey("eyes_secret")
         val EYES_CAMERA = stringPreferencesKey("eyes_camera")      // auto | a Camera2 id
+        val EYES_RECALL = stringPreferencesKey("eyes_recall")      // on | off: his camera memory in each look
+        val VOICE_OUT = stringPreferencesKey("voice_out")          // bluetooth | glasses
     }
 
     data class Settings(
@@ -51,6 +53,10 @@ class SettingsStore(private val context: Context) {
         val eyesUrl: String = "",
         val eyesSecret: String = "",
         val eyesCamera: String = "auto",
+        /** Each look asks with his camera memory (round-5 recall); needs the service started with --mamepa. */
+        val eyesRecall: String = "on",
+        /** Where his voice plays in a local call: Bluetooth earbuds when connected, or the glasses' speakers. */
+        val voiceOut: String = "bluetooth",
     ) {
         /** The house refuses avatar chat and live calls without the secret. */
         val isConfigured: Boolean
@@ -75,6 +81,8 @@ class SettingsStore(private val context: Context) {
             eyesUrl = prefs[EYES_URL] ?: "",
             eyesSecret = prefs[EYES_SECRET] ?: "",
             eyesCamera = prefs[EYES_CAMERA] ?: "auto",
+            eyesRecall = prefs[EYES_RECALL] ?: "on",
+            voiceOut = prefs[VOICE_OUT] ?: "bluetooth",
         )
     }
 
@@ -92,6 +100,8 @@ class SettingsStore(private val context: Context) {
             prefs[EYES_URL] = settings.eyesUrl
             prefs[EYES_SECRET] = settings.eyesSecret
             prefs[EYES_CAMERA] = settings.eyesCamera
+            prefs[EYES_RECALL] = settings.eyesRecall
+            prefs[VOICE_OUT] = settings.voiceOut
         }
     }
 }

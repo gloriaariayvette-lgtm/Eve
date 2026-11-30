@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.velaris.air3.voice.CallEyes
+import com.velaris.air3.voice.Senses
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import java.nio.ByteBuffer
@@ -11,12 +12,17 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * One live stream into his eyes for the length of a call.
+ * One live stream into his native senses for the length of a call: his eyes and his ears on one
+ * timeline, in one native video stream (studio/native_video_server.py, the round-5 code).
  *
- *   camera  -> FrameSampler (his own client's budget: 0.5 fps still, 2 fps on change) -> /eyes/frame
- *   her speech (24 kHz from the call's mic) -> 16 kHz packets of about a second -> /eyes/audio,
- *              so her words sit on the same timeline as what he sees
- *   end of her turn -> /eyes/ask: what he sees that bears on what she said -> the call's framing
+ *   camera -> FrameSampler (his own client's budget: 0.5 fps still, 2 fps on change) -> /eyes/frame
+ *   mic    -> everything the call's mic hears while it is open (24 kHz) -> 16 kHz packets of about
+ *             a second -> /eyes/audio. These are his live-stream ears: the same mind's own audio
+ *             projection, on the same clock as the frames. The mic is shut while he speaks.
+ *   end of her turn -> /eyes/ask with a speech question, so the service runs its round-5 hearing
+ *             pass (he transcribes the last eight seconds he heard, honestly: no words is said as
+ *             no words), and with recall on, so his camera memory (camera mamepa + motion organ)
+ *             adds what changed in the scene and since when. -> [Senses] for the call's framing.
  *
  * A frame is dropped rather than queued while the previous one is still being sent, so a slow
  * link never turns into a backlog of stale frames. A single tap asks for one detailed look
@@ -28,6 +34,8 @@ class EyesSession(
     relayUrl: String,
     relaySecret: String,
     cameraSetting: String,
+    /** Ask with his camera memory (the round-5 scored recall path). Needs the service's --mamepa. */
+    private val recall: Boolean,
     private val onStatus: (String) -> Unit,
 ) : CallEyes {
 
@@ -36,10 +44,14 @@ class EyesSession(
         private const val FEED = "rayneo-x3-pro"
         private const val AUDIO_PACKET = 16000          // one second at 16 kHz
         private const val MAX_PACKET = 8 * 16000         // the service's per-packet limit
+        private const val ANSWER_TOKENS = 32              // the service caps live answers at 32 tokens
+        /** Worded as a speech question ("speaking", "said"), so the service's hearing pass runs. */
         const val SIGHT_QUESTION =
             "Gloria has just finished speaking to you. In one or two short sentences, say plainly what you can " +
                 "see right now that matters for what she said. If nothing she said concerns what you see, say " +
                 "what is in front of you."
+        /** The service's own openers when a speech question found no words (round 5). */
+        private val NO_WORDS_OPENERS = listOf("I couldn't make out any words.", "I didn't hear anyone speaking.")
     }
 
     private val client = EyesClient(relayUrl, relaySecret)
@@ -61,12 +73,16 @@ class EyesSession(
     private var utteranceStart: Double? = null
     private var startedAtMs = 0L
     @Volatile var live = false; private set
+    /** True when the service runs his camera memory and the setting asks for it. */
+    @Volatile var memory = false; private set
 
     /** Verify the relay and the checkpoint, open the stream, start the camera. False if anything refused. */
     suspend fun start(): Boolean = withContext(Dispatchers.IO) {
         try {
             val h = client.health()
             if (!h.optBoolean("checkpoint_verified")) { status("eyes: checkpoint not verified"); return@withContext false }
+            memory = recall && !h.isNull("camera_mamepa") && h.optString("camera_mamepa").isNotBlank()
+            if (recall && !memory) Log.w(TAG, "camera memory is not running on the service; asking without recall")
             client.start(FEED)
             startedAtMs = SystemClock.elapsedRealtime()
             live = true
@@ -136,13 +152,13 @@ class EyesSession(
         }
     }
 
-    override fun onSpeech(pcm24: ShortArray, capturedAtMs: Long) {
+    override fun onSound(pcm24: ShortArray, capturedAtMs: Long, speaking: Boolean) {
         if (!live) return
         val out = resampler.push(pcm24)
         val ready: AudioItem.Packet? = synchronized(pending) {
             val startAt = pendingAt ?: at(capturedAtMs)
             pendingAt = startAt
-            if (utteranceStart == null) utteranceStart = startAt
+            if (speaking && utteranceStart == null) utteranceStart = at(capturedAtMs)
             out.forEach { pending.add(it) }
             if (pending.size >= AUDIO_PACKET) {
                 val p = AudioItem.Packet(pending.toShortArray(), startAt)
@@ -153,7 +169,12 @@ class EyesSession(
         if (ready != null) audioQueue.trySend(ready)
     }
 
-    override suspend fun sightFor(timeoutMs: Long): String? {
+    override fun micClosed() {
+        // His turn: the mic stops, so the resampler must not join the next sound onto this one.
+        resampler.reset()
+    }
+
+    override suspend fun senseFor(timeoutMs: Long): Senses? {
         if (!live) return null
         val (rest, restAt, began) = synchronized(pending) {
             val r = Triple(pending.toShortArray(), pendingAt, utteranceStart)
@@ -166,15 +187,28 @@ class EyesSession(
                 val barrier = CompletableDeferred<Unit>()
                 audioQueue.trySend(AudioItem.Barrier(barrier))
                 barrier.await()          // every packet of her turn is in before the question
+                // With his camera memory on, the memory picks the view (from the current scene's onset), as
+                // in the scored recall path; a fixed recent-seconds view would cut that short. Without it,
+                // the view is her turn plus a few seconds.
                 val now = at(SystemClock.elapsedRealtime())
-                val window = ((now - (began ?: now)) + 4.0).coerceIn(6.0, 40.0)
+                val window = if (memory) null else ((now - (began ?: now)) + 4.0).coerceIn(6.0, 40.0)
                 try {
-                    client.ask(SIGHT_QUESTION, 80, window).optString("text").trim().ifBlank { null }
+                    toSenses(client.ask(SIGHT_QUESTION, ANSWER_TOKENS, window, recall = memory))
                 } catch (e: EyesError) {
                     Log.w(TAG, "ask: ${e.status} ${e.message}"); null
                 }
             }
         }
+    }
+
+    /** The answer split into what he sees and what his ears heard, as the service reports them. */
+    private fun toSenses(a: org.json.JSONObject): Senses? {
+        var sight = a.optString("text").trim()
+        val noWords = a.optBoolean("no_speech_captured", false)
+        for (opener in NO_WORDS_OPENERS) if (sight.startsWith(opener)) sight = sight.removePrefix(opener).trim()
+        val heard = if (a.isNull("transcript")) "" else a.optString("transcript").trim()
+        if (sight.isBlank() && heard.isBlank() && !noWords) return null
+        return Senses(sight.ifBlank { null }, heard.ifBlank { null }, noWords, memory)
     }
 
     private fun postAudio(samples: ShortArray, startAt: Double) {

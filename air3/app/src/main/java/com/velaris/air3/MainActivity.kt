@@ -33,6 +33,7 @@ import com.velaris.air3.voice.LiveCall
 import com.velaris.air3.voice.LocalCall
 import com.velaris.air3.voice.SpeechInput
 import com.velaris.air3.voice.TtsPlayer
+import com.velaris.air3.voice.AudioRoutes
 import com.velaris.air3.voice.WavPlayer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -44,10 +45,12 @@ import kotlinx.coroutines.launch
  *   GEMMA (default)  Voice In → SpeechRecognizer → text
  *                    → POST /api/avatar/chat (his full avatar-chat structure, answered by
  *                      the shim = Gemma by Gloria's cost rule) → reply on HUD → MiniMax TTS
- *   LOCAL / EYES     a call on his Local voice lane (LocalCall.kt): his native ears, local
- *                    brain and Chatterbox voice, the phone app's Local call door for door.
- *                    With the eyes relay set up, the camera streams into his native video
- *                    service for the whole call and each turn carries what he sees (EYES).
+ *   LOCAL / EYES     a call on his Local voice lane (LocalCall.kt): his local brain and
+ *                    Chatterbox voice, the phone app's Local call door for door. With the eyes
+ *                    relay set up (EYES), the camera and everything the mic hears stream into his
+ *                    native video service for the whole call (his live-stream eyes and ears on one
+ *                    timeline), and each turn carries what he saw and heard. His voice plays in the
+ *                    Bluetooth earbuds when they are connected.
  *   LIVE             a Grok Realtime call (LiveCall.kt), when Settings > Call voice = grok.
  *
  * Controls, volume keys (INMO Air3):
@@ -126,7 +129,7 @@ class MainActivity : ComponentActivity() {
             onHerWords = { t -> partialSpeech.value = t },
         )
 
-        voicePlayer = WavPlayer(lifecycleScope)
+        voicePlayer = WavPlayer(this, lifecycleScope)
         localCall = LocalCall(
             scope = lifecycleScope, house = house, player = voicePlayer,
             onStatus = { s -> statusText.value = s },
@@ -150,6 +153,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             settingsStore.settings.collectLatest { settings ->
                 current = settings
+                voicePlayer.voiceOut = settings.voiceOut
                 profile.value = GlassesProfile.resolve(settings.glasses)
                 mirror.value = resolveMirror(settings.binocularMirror, profile.value)
                 if (settings.isConfigured) {
@@ -271,14 +275,15 @@ class MainActivity : ComponentActivity() {
      *   adb shell am start -n com.velaris.air3/.MainActivity \
      *     --es vintos_url http://100.72.225.119:8500 --es vintos_secret '<secret>' \
      *     --es glasses rayneo --es binocular_mirror auto \
-     *     --es eyes_url http://<Mac Tailscale IP>:8877 --es eyes_secret '<relay secret>'
+     *     --es eyes_url http://<Mac Tailscale IP>:8877 --es eyes_secret '<relay secret>' \
+     *     --es eyes_recall on --es voice_out bluetooth
      * Any extra left out keeps its saved value. Release builds ignore these extras, so no
      * other app on the glasses can repoint the house URL.
      */
     private fun applyConfigIntent(intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
         val keys = listOf("vintos_url", "vintos_secret", "minimax_api_key", "minimax_voice", "glasses", "binocular_mirror",
-            "call_lane", "eyes", "eyes_url", "eyes_secret", "eyes_camera")
+            "call_lane", "eyes", "eyes_url", "eyes_secret", "eyes_camera", "eyes_recall", "voice_out")
         if (keys.none { intent.hasExtra(it) }) return
         lifecycleScope.launch {
             val cur = settingsStore.settings.first()
@@ -295,6 +300,8 @@ class MainActivity : ComponentActivity() {
                     eyesUrl = intent.getStringExtra("eyes_url")?.trim() ?: cur.eyesUrl,
                     eyesSecret = intent.getStringExtra("eyes_secret")?.trim() ?: cur.eyesSecret,
                     eyesCamera = intent.getStringExtra("eyes_camera")?.trim() ?: cur.eyesCamera,
+                    eyesRecall = intent.getStringExtra("eyes_recall")?.trim() ?: cur.eyesRecall,
+                    voiceOut = intent.getStringExtra("voice_out")?.trim() ?: cur.voiceOut,
                 )
             )
             Log.i(TAG, "settings updated from launch intent")
@@ -344,7 +351,7 @@ class MainActivity : ComponentActivity() {
             if (withEyes) {
                 statusText.value = "opening his eyes…"
                 val eyes = EyesSession(this@MainActivity, lifecycleScope, current.eyesUrl, current.eyesSecret,
-                    current.eyesCamera) { s -> runOnUiThread { statusText.value = s } }
+                    current.eyesCamera, recall = current.eyesRecall == "on") { s -> runOnUiThread { statusText.value = s } }
                 if (eyes.start()) {
                     eyesSession = eyes; localCall.eyes = eyes; mode.value = "EYES"
                 } else {
@@ -352,6 +359,9 @@ class MainActivity : ComponentActivity() {
                     kotlinx.coroutines.delay(1500)
                 }
             }
+            val out = AudioRoutes.describe(AudioRoutes.voiceOut(this@MainActivity, current.voiceOut))
+            Log.i(TAG, "his voice goes to: $out")
+            statusText.value = "his voice: $out"
             localCall.start()
         }
     }

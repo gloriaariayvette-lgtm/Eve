@@ -42,12 +42,14 @@ RayNeo X3 Pro (air3 app)
     speakers ◀── his Chatterbox voice, a WAV a sentence   (his native ears, his local brain,
     her words + his ──────────────────────────────────▶  his voice: the phone's Local call)
                                                         /api/voice/ledger, /framing, /end
-  camera, during the call ─┐
-    0.5 fps still, 2 fps   │                            the Mac running his eyes
-    on change (his own     └─ JPEG ──▶ eyes relay :8877 ──▶ native_video_server :8876
-    client's budget)          + her words at 16 kHz        (loopback only, frozen AEON
-    before each turn: "what do you see?" ◀── his answer ──  checkpoint, hash-checked)
-       └─▶ rides in that turn's LIVE framing, so his whole self answers with his sight
+  camera, during the call ─┐                            the Studio (Mac running his native services)
+    0.5 fps still, 2 fps   ├─ JPEG ──▶ eyes relay :8877 ──▶ native_video_server :8876
+    on change              │   (G21 repair, optional)      (loopback only, frozen AEON checkpoint,
+  mic, all the time it is  │                                 hash-checked, camera memory --mamepa)
+    open (16 kHz) ─────────┘   his live-stream ears: same stream, same clock as the frames
+    end of her turn: one look ◀── what his ears heard (transcript, or "no words") + what he sees,
+       with his camera memory ──▶ rides in that turn's LIVE framing
+  his voice ──▶ the Bluetooth earbuds (bone conduction), media stream; mic stays on the glasses
 
   other doors, unchanged: GEMMA text turns (/api/avatar/chat), LIVE Grok call (Settings > Call voice = grok)
   HUD (drawn once per eye) ◀── /ws/telemetry, /ws/events
@@ -103,9 +105,50 @@ Found on the lab machines, read only, and used as they stand. Nothing in Vintos 
 - **Controls in a call.** Double tap hangs up. One tap takes a closer look (the next frame at 280
   soft tokens instead of 70). A swipe stops his voice. Badge: `EYES` (eyes open) or `LOCAL`.
 - **Checked here:** the relay, against a stand-in that mimics the service's documented API
-  (21 tests: the hash check, the secret, field filtering, a busy service, a service that is
+  (29 tests now, with camera memory and G21: the hash check, the secret, field filtering, a busy service, a service that is
   down). **Not checked here:** any Kotlin (no Android SDK in this session), the real service,
   and the glasses themselves.
+
+## His live ears and every vision experiment (added 2026-11-30, later)
+
+**His ears.** During a call, everything the glasses' mic hears while it is open goes into his
+native video stream as 16 kHz audio, on the same clock as the camera frames. That is his
+live-stream hearing: the same mind's own audio projection, not a separate recogniser. The mic is
+shut while he speaks. When she stops, the glasses ask one question worded about what she said,
+so the service runs its round-5 hearing pass: he transcribes the last eight seconds he heard,
+and says honestly when there were no words. What his ears heard and what his eyes see both go
+into the turn's framing. The house's Local lane still hears the same turn with its own ears for
+its reply, as before; that part is the house's and was not changed.
+
+**Every vision experiment, audited from the cards, status data and lab notes:**
+
+| Experiment | Result | In the glasses' path |
+|---|---|---|
+| Native visual path (frames through his own image projection) | pass (motion QA 67.2 / 75.4%) | in |
+| Cross-window memory and live latency (capture never waits, stale frames dropped) | pass (live-replay-5, final5-live) | in |
+| His own client's frame budget (0.5 fps still, 2 fps on change) | pass | in (FrameSampler) |
+| Answer repetition guard | pass (final5-stutter) | in |
+| Honest hearing pass | pass (final5-speech: 0 leaks, 16/16 quiet sessions honest) | in, now used every turn |
+| Text parity and vision battery | pass | in |
+| Camera memory (camera mamepa + motion organ) | pass in video rounds 1-5 (recall .996 vs .727); the two Nov 13 preregs failed | **was missing, now in**: recall on every look; the relay can require the checkpoint |
+| G21 conv inpainter (eyes under occlusion) | pass, integration replay B1-B4 (Nov 25); real-camera bar not yet run | **was missing, now an opt-in relay hook** (`--g21`) |
+| AprilTags and tag memory | in the service, no scored gate | off: needs `pupil-apriltags` installed and a tag map |
+| HDC tag recall | no scored gate found | left off |
+| Earlier-scene recall (`recall_earlier`) | pass | left out: it swaps the current view for an earlier scene, so it only suits "what was there before" questions, which the glasses can't know ahead of the ask |
+| Trained Omni video bridges | fail (25% / 46%) | left out |
+| G6, G26, G36, G86 | fail / parked / withdrawn / closed | left out |
+| G20 | audio, off with evidence | left out |
+| G25 | stand-in vectors only, a lab-organ health rule | left out (no live runtime) |
+| G43b spike sentinels on senses | never run | left out |
+
+**Her earbuds.** His voice plays as a media stream to the connected Bluetooth earbuds (A2DP, or
+LE Audio), so it keeps full quality. The mic is pinned to the glasses' own, because a headset mic
+would switch the earbuds into narrowband call audio. With no earbuds connected, or with Settings >
+"His voice plays on" set to `glasses`, it plays on the glasses' speakers. The HUD says where his
+voice is going when a call starts.
+
+**New settings** (also adb extras): "His camera memory in each look" (`eyes_recall`, on/off, default
+on), "His voice plays on" (`voice_out`, bluetooth/glasses, default bluetooth).
 
 ## Steps, in order
 
@@ -171,28 +214,39 @@ X3 Pro, which has no Play Store: Tailscale's Android APK installed with `adb ins
 
 ### 2. Start his eyes (on the Mac that runs his native services)
 
-Use a Vintos-main checkout that has `studio/native_video_server.py` (Aegis's current checkout
-does; the Studio has none). Start the service the README's way, through the GPU lane helper,
-with the checkpoint you use for his native video and its sha256:
+The round-5 scored code is already on the Studio (`~/video-integration-20261114/r5/src`, the same
+bytes as Aegis's checkout). Start it through the GPU lane helper, with his camera memory on. The
+service holds one GPU lane for as long as it runs, and the README says not to run the native audio
+service beside it.
 
 ```bash
-cd ~/Vintos-main
-~/physics-lab/gpu-lane.sh --tag eyes -- /path/to/native-env/bin/python studio/native_video_server.py \
-  --mind /path/to/the/checkpoint --expected-sha256 <its sha256> --port 8876
+cd ~/video-integration-20261114/r5/src
+~/physics-lab/gpu-lane.sh --tag eyes -- \
+  ~/physics-lab/omni-encoder-comparison-20261112/native-apple-env/bin/python studio/native_video_server.py \
+  --mind ~/physics-lab/models/AEON-7__Gemma-4-12B-it-AEON-Abliterated-K4-BF16 \
+  --expected-sha256 989526926b49de244b87dc69ce23949652062a699925c9bdf9dc249116c4079d \
+  --mamepa ~/video-integration-20261114/r5/mamepa-aeon.npz --port 8876
 ```
 
-Add `--mamepa <camera mamepa .npz>` if you want his camera memory on. The service holds one GPU
-lane for as long as it runs.
-
 Then, in a second terminal on the same Mac, the relay (from this repo; plain python3, nothing
-to install):
+to install unless you add G21):
 
 ```bash
 cd eve
 export EYES_RELAY_SECRET="$(openssl rand -hex 24)"; echo "$EYES_RELAY_SECRET"   # keep this for step 3
 python3 relay/eyes_relay.py --host "$(tailscale ip -4)" --port 8877 \
-  --upstream http://127.0.0.1:8876 --expected-sha256 <the same sha256>
+  --upstream http://127.0.0.1:8876 \
+  --expected-sha256 989526926b49de244b87dc69ce23949652062a699925c9bdf9dc249116c4079d \
+  --expected-mamepa 8b54482e309d94df06383add57e84fd46803c8ddc3e613c0d0139d8c1b6cbbeb
 ```
+
+`--expected-mamepa` makes the relay refuse to start if his camera memory isn't running with the
+round-5 checkpoint. To add the G21 repair, copy `scripts/g21_inpaint.py` from Aegis's
+`~/duet/wt-connect-20261125/` and `g21-inpainter.pt` from
+`~/duet/connect-20261125/G21-conv-inpainter/scratch-ws/memory/` into one folder on the Mac, run the
+relay with a python that has numpy, torch and Pillow, and add
+`--g21 <that folder> --g21-weights <that folder>/g21-inpainter.pt`. It only touches frames with two
+or more blacked-out patches; every other frame goes through as the same bytes.
 
 If `tailscale` is not on the Mac's PATH, put the Mac's 100.x address (Tailscale menu) after
 `--host`. It prints `his eyes service answers and matches the checkpoint` when all is well. To try his eyes
@@ -208,11 +262,13 @@ EYES_RELAY_SECRET='<the secret>' python3 relay/eyes_try.py --relay http://<Mac T
 adb shell am start -n com.velaris.air3/.MainActivity \
   --es vintos_url http://100.72.225.119:8500 --es vintos_secret 'PASTE_THE_PHONE_APP_SECRET' \
   --es glasses rayneo --es call_lane local \
-  --es eyes_url http://<Mac Tailscale IP>:8877 --es eyes_secret '<the relay secret>'
+  --es eyes_url http://<Mac Tailscale IP>:8877 --es eyes_secret '<the relay secret>' \
+  --es eyes_recall on --es voice_out bluetooth
 adb logcat -s MainActivity LocalCall EyesSession EyesCamera WavPlayer VintosClient Glasses
 ```
 
-Allow the microphone and camera when the glasses ask. Double tap the temple to call. Without
+Pair the earbuds first, in the glasses' Settings > Bluetooth. Allow the microphone and camera
+when the glasses ask. Double tap the temple to call. Without
 the eyes extras (or with `--es eyes off`) the call is his voice alone. `--es call_lane grok`
 brings back the Grok Realtime call.
 

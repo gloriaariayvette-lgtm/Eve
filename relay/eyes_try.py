@@ -76,8 +76,10 @@ class Eyes:
             },
         )
 
-    def ask(self, question, max_tokens=96, recent_seconds=None):
+    def ask(self, question, max_tokens=96, recent_seconds=None, recall=False):
         body = {"session_id": self.session_id, "question": question, "max_tokens": max_tokens}
+        if recall:
+            body["recall"] = True
         if recent_seconds:
             body["recent_seconds"] = recent_seconds
         return self._call("/eyes/ask", body)
@@ -101,6 +103,11 @@ def main(argv=None):
     parser.add_argument(
         "--frames", type=int, default=3, help="how many times to send the picture (one per second)"
     )
+    parser.add_argument(
+        "--recall",
+        action="store_true",
+        help="ask with his camera memory (needs the service's --mamepa)",
+    )
     args = parser.parse_args(argv)
     secret = os.environ.get("EYES_RELAY_SECRET", "")
     if not secret:
@@ -110,13 +117,14 @@ def main(argv=None):
     eyes = Eyes(args.relay, secret)
     receipt = eyes.health()
     print("relay ok, checkpoint verified:", receipt.get("checkpoint_verified"))
+    print("camera memory:", receipt.get("camera_mamepa") or "off")
     eyes.start()
     try:
         for i in range(max(1, args.frames)):
             eyes.frame(image, 280 if i == 0 else 70)
             if i + 1 < args.frames:
                 time.sleep(1)
-        answer = eyes.ask(args.question)
+        answer = eyes.ask(args.question, recall=args.recall)
         print(answer.get("text", ""))
         eyes.finish()
         eyes.session_id = None

@@ -58,8 +58,9 @@ transparent. Only the elements emit:
 The same app runs on RayNeo's X-series. It draws the HUD once per eye and takes the temple
 touchpad: single tap = push-to-talk (a closer look in an eyes call), double tap = call,
 triple tap = settings, swipe = stop his speech. Calls use his own local voice (the house's
-Local lane) and, with the eyes relay running on the Mac, stream the camera into his native
-video service. Set-up over adb and the full checklist are in
+Local lane) and, with the eyes relay running on the Mac, stream the camera and the mic into his
+native video service (his live eyes and ears on one timeline, with his camera memory). His voice
+plays on paired Bluetooth earbuds when they are connected. Set-up over adb and the full checklist are in
 **[../docs/RAYNEO.md](../docs/RAYNEO.md)**.
 
 ## Controls (on the Air3)

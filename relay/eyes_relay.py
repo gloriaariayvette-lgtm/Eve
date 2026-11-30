@@ -15,6 +15,16 @@ an SSH tunnel, so this relay runs on the same Mac, next to the service, and:
 
 It changes nothing in Vintos: it is a door in front of a service that must already be running.
 
+Two options carry the lab's passed vision work into the glasses' path:
+
+  --expected-mamepa <id>   refuse to start a stream unless the service runs his camera memory
+                           (camera mamepa + motion organ) with that checkpoint id. Round 5 of the
+                           video integration scored it (retention and earlier-scene recall passed).
+  --g21 DIR --g21-weights PATH
+                           run CARD G21-conv-inpainter on every frame before it reaches his eyes
+                           (relay/g21_hook.py; needs numpy, torch and Pillow in the python that runs
+                           the relay). Off unless both are given.
+
     EYES_RELAY_SECRET='a long random string' python3 relay/eyes_relay.py \
         --host 100.x.y.z --port 8877 \
         --upstream http://127.0.0.1:8876 --expected-sha256 <the checkpoint's sha256>
@@ -25,6 +35,7 @@ Standard library only, so any python3 on the Mac runs it.
 from __future__ import annotations
 
 import argparse
+import base64
 import hmac
 import ipaddress
 import json
@@ -184,10 +195,16 @@ def clean_body(route, body):
     return out
 
 
+def _check_sha(value, flag):
+    if len(value or "") != 64 or any(c not in "0123456789abcdef" for c in value):
+        raise ValueError(f"{flag} must be a 64-character lowercase sha256")
+    return value
+
+
 class Upstream:
     """The loopback native video service, reached with no proxy."""
 
-    def __init__(self, base, expected_sha256, timeout=180):
+    def __init__(self, base, expected_sha256, timeout=180, expected_mamepa=None):
         self.base = check_upstream(base)
         if len(expected_sha256 or "") != 64 or any(
             c not in "0123456789abcdef" for c in expected_sha256
@@ -196,6 +213,9 @@ class Upstream:
                 "--expected-sha256 must be the checkpoint's 64-character lowercase sha256"
             )
         self.expected = expected_sha256
+        self.expected_mamepa = (
+            None if expected_mamepa is None else _check_sha(expected_mamepa, "--expected-mamepa")
+        )
         self.timeout = timeout
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -229,6 +249,15 @@ class Upstream:
             raise RelayError(
                 502, "the service on the Mac does not match the frozen checkpoint contract"
             )
+        if (
+            self.expected_mamepa is not None
+            and receipt.get("camera_mamepa") != self.expected_mamepa
+        ):
+            raise RelayError(
+                502,
+                "his camera memory is not running with the expected checkpoint "
+                "(start the service with --mamepa <the round-5 mamepa-aeon.npz>)",
+            )
         return receipt
 
     def post(self, path, body):
@@ -239,11 +268,13 @@ class Upstream:
 
 
 class Relay:
-    def __init__(self, upstream, secret):
+    def __init__(self, upstream, secret, inpainter=None):
         if len(secret or "") < 16:
             raise ValueError("EYES_RELAY_SECRET must be at least 16 characters")
         self.upstream = upstream
         self._secret = secret.encode()
+        # Optional: (image bytes) -> (image bytes, info). G21's conv inpainter, see relay/g21_hook.py.
+        self.inpainter = inpainter
 
     def authorized(self, header):
         return hmac.compare_digest((header or "").encode(), self._secret)
@@ -256,8 +287,9 @@ class Relay:
             "checkpoint_verified": True,
             "checkpoint_sha256": receipt["checkpoint_sha256"],
             "soft_tokens_per_frame": receipt.get("soft_tokens_per_frame"),
-            "camera_mamepa": bool(receipt.get("camera_mamepa")),
+            "camera_mamepa": receipt.get("camera_mamepa") or None,
             "apriltags": bool(receipt.get("apriltags")),
+            "g21_inpainter": self.inpainter is not None,
         }
 
     def handle(self, route, body):
@@ -267,7 +299,12 @@ class Relay:
         target = ROUTES[route][0]
         if route == "/eyes/start":
             self.upstream.health()  # never start a stream on an unverified service
+        repaired = None
+        if route == "/eyes/frame" and self.inpainter is not None:
+            clean["image"], repaired = self._inpaint(clean["image"])
         result = self.upstream.post(target, clean)
+        if repaired is not None:
+            result = dict(result, g21_repaired_patches=repaired)
         if route == "/eyes/ask":
             if (
                 result.get("checkpoint_sha256") != self.upstream.expected
@@ -278,6 +315,21 @@ class Relay:
         if route == "/eyes/finish":
             return {"ok": True, "raw_frames_retained": False}
         return result
+
+    def _inpaint(self, image_b64):
+        """G21 on one frame. A frame it does not touch goes on as the very same bytes."""
+        try:
+            raw = base64.b64decode(image_b64, validate=True)
+        except (ValueError, TypeError):
+            raise RelayError(400, "image is not valid base64") from None
+        try:
+            out, info = self.inpainter(raw)
+        except Exception as exc:  # noqa: BLE001 - the frame still goes to his eyes, unrepaired
+            sys.stderr.write(f"eyes relay: g21 skipped a frame ({type(exc).__name__})\n")
+            return image_b64, None
+        if not info.get("touched"):
+            return image_b64, None
+        return base64.b64encode(out).decode(), int(info.get("patches", 0))
 
 
 def make_handler(relay):
@@ -366,16 +418,40 @@ def main(argv=None):
         help="the frozen checkpoint's sha256, as given to the service",
     )
     parser.add_argument(
+        "--expected-mamepa",
+        help="his camera memory's checkpoint id (sha256 of mamepa-aeon.npz); streams are refused "
+        "unless the service runs it",
+    )
+    parser.add_argument(
+        "--g21",
+        help="folder holding g21_inpaint.py (CARD G21-conv-inpainter); needs --g21-weights",
+    )
+    parser.add_argument("--g21-weights", help="the inpainter's trained weights (g21-inpainter.pt)")
+    parser.add_argument(
         "--secret-file",
         help="file holding the shared secret (mode 600); default: $EYES_RELAY_SECRET",
     )
     args = parser.parse_args(argv)
     if args.port in RESERVED_PORTS or not 1024 <= args.port <= 65535:
         parser.error("choose an unreserved port above 1024")
+    if bool(args.g21) != bool(args.g21_weights):
+        parser.error("--g21 and --g21-weights go together")
     try:
-        relay = Relay(Upstream(args.upstream, args.expected_sha256), read_secret(args))
+        inpainter = None
+        if args.g21:
+            from g21_hook import load_inpainter
+
+            inpainter = load_inpainter(args.g21, args.g21_weights)
+            print(
+                "eyes relay: G21 inpainter loaded; repaired frames are counted, never kept",
+                flush=True,
+            )
+        upstream = Upstream(
+            args.upstream, args.expected_sha256, expected_mamepa=args.expected_mamepa
+        )
+        relay = Relay(upstream, read_secret(args), inpainter)
         host = check_listen_host(args.host)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, ImportError) as exc:
         parser.error(str(exc))
     try:
         relay.health()
