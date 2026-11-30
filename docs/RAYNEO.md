@@ -144,7 +144,7 @@ earlier-scene recall on the Studio `~/glasses-eyes-20261130/`):
 | G86 (cells that move their sensors) | fail: rounds 3 to 9, a random walk beat every learned gaze; closed | out |
 | G20 (ears under dropouts) | no headroom: recall was already 1.0 on real audio before any repair | out: nothing to fix |
 | G25 (vision and audio tissue) | pass, confirmed wide on captured vectors (Nov 25) | out for now: it repairs dead dimensions, spikes and 4-bit damage, which a healthy local feed doesn't have, it changes about 1% of clean vectors, and placing it needs a hook inside his native video runtime |
-| G43b (spike sentinels on his senses) | run Nov 23 on public video: parked, 4 of 5 bars (6.9 µs vs 68 ms a frame; all 11 dead frames caught; recall one short, 75 of 76) | out for now: his camera memory already catches scene changes on the glasses; it's the cheap fallback if that ever costs too much |
+| G43b (spike sentinels on his senses) | run Nov 23 on public video: parked, 4 of 5 bars (6.9 µs vs 68 ms a frame; all 11 dead frames caught; scene-cut recall one short of its bar, 75 vs 76 of 105) | out for now: his camera memory already catches scene changes on the glasses; it's the cheap fallback if that ever costs too much |
 
 **Her earbuds.** His voice plays as a media stream to the connected Bluetooth earbuds (A2DP, or
 LE Audio), so it keeps full quality. The mic is pinned to the glasses' own, because a headset mic
