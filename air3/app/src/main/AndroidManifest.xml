@@ -3,17 +3,24 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- His eyes: the glasses camera streams to his native video service during local calls. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Keep WiFi alive for Velaris connection -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- usesCleartextTraffic: the house (:8500) and the eyes relay (:8877) are plain http inside
+         Tailscale, which encrypts the link itself. Android blocks plain http by default for
+         targetSdk 28 and up, so without this every call to the house would be refused. -->
     <application
         android:name=".VelarisApp"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.VelarisAir3">
 
         <!-- RayNeo X-series launcher: without this tag the app icon does not appear in the

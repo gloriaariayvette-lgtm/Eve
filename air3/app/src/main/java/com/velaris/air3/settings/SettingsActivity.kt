@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,6 +58,10 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
     var continuousListen by remember(currentSettings) { mutableStateOf(currentSettings.continuousListen) }
     var glasses by remember(currentSettings) { mutableStateOf(currentSettings.glasses) }
     var mirror by remember(currentSettings) { mutableStateOf(currentSettings.binocularMirror) }
+    var callLane by remember(currentSettings) { mutableStateOf(currentSettings.callLane) }
+    var eyes by remember(currentSettings) { mutableStateOf(currentSettings.eyes) }
+    var eyesUrl by remember(currentSettings) { mutableStateOf(currentSettings.eyesUrl) }
+    var eyesSecret by remember(currentSettings) { mutableStateOf(currentSettings.eyesSecret) }
 
     Box(
         modifier = Modifier
@@ -65,7 +71,8 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(0.7f),
+            // Scrolls: the X3 Pro canvas is 640x480, too short for every field at once.
+            modifier = Modifier.fillMaxWidth(0.7f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
@@ -161,6 +168,47 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                 }
             }
 
+            // Calls: his local voice lane (default) or Grok Realtime; eyes stream during local calls.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Call voice", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { callLane = cycle(callLane, listOf("local", "grok")) }) {
+                    Text(callLane, color = Color.White)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("His eyes in local calls", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { eyes = cycle(eyes, listOf("on", "off")) }) {
+                    Text(eyes, color = Color.White)
+                }
+            }
+            OutlinedTextField(
+                value = eyesUrl,
+                onValueChange = { eyesUrl = it },
+                label = { Text("Eyes relay URL (the Mac running his eyes)") },
+                placeholder = { Text("http://100.x.y.z:8877") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = velarisTextFieldColors(),
+            )
+            OutlinedTextField(
+                value = eyesSecret,
+                onValueChange = { eyesSecret = it },
+                label = { Text("Eyes relay secret") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+                colors = velarisTextFieldColors(),
+            )
+
             Spacer(Modifier.height(16.dp))
 
             // Save button
@@ -176,6 +224,10 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                                 continuousListen = continuousListen,
                                 glasses = glasses,
                                 binocularMirror = mirror,
+                                callLane = callLane,
+                                eyes = eyes,
+                                eyesUrl = eyesUrl.trim(),
+                                eyesSecret = eyesSecret.trim(),
                             )
                         )
                         onDone()

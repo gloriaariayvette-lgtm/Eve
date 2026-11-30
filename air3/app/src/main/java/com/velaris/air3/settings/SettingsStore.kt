@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
  * Persistent settings for the Vintos Air3 app.
  *
  * Stores: Vintos house URL, the app secret (X-Vintos-Secret), MiniMax TTS key
- * and voice for the Gemma (text) path, and preferences.
+ * and voice for the Gemma (text) path, the call lane, the eyes relay, and preferences.
  */
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "vintos_settings")
@@ -30,6 +30,11 @@ class SettingsStore(private val context: Context) {
         val CONTINUOUS_LISTEN = booleanPreferencesKey("continuous_listen")
         val GLASSES = stringPreferencesKey("glasses")              // auto | inmo | rayneo
         val MIRROR = stringPreferencesKey("binocular_mirror")      // auto | on | off
+        val CALL_LANE = stringPreferencesKey("call_lane")          // local | grok
+        val EYES = stringPreferencesKey("eyes")                    // on | off
+        val EYES_URL = stringPreferencesKey("eyes_url")            // the eyes relay on the Mac
+        val EYES_SECRET = stringPreferencesKey("eyes_secret")
+        val EYES_CAMERA = stringPreferencesKey("eyes_camera")      // auto | a Camera2 id
     }
 
     data class Settings(
@@ -40,10 +45,20 @@ class SettingsStore(private val context: Context) {
         val continuousListen: Boolean = false,
         val glasses: String = "auto",
         val binocularMirror: String = "auto",
+        /** Which voice a call uses: his local lane (native ears, local brain, Chatterbox) or Grok Realtime. */
+        val callLane: String = "local",
+        val eyes: String = "on",
+        val eyesUrl: String = "",
+        val eyesSecret: String = "",
+        val eyesCamera: String = "auto",
     ) {
         /** The house refuses avatar chat and live calls without the secret. */
         val isConfigured: Boolean
             get() = vintosUrl.isNotBlank() && vintosSecret.isNotBlank()
+
+        /** Eyes stream during local calls when switched on and the relay is set up. */
+        val eyesReady: Boolean
+            get() = eyes == "on" && eyesUrl.isNotBlank() && eyesSecret.isNotBlank()
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { prefs ->
@@ -55,6 +70,11 @@ class SettingsStore(private val context: Context) {
             continuousListen = prefs[CONTINUOUS_LISTEN] ?: false,
             glasses = prefs[GLASSES] ?: "auto",
             binocularMirror = prefs[MIRROR] ?: "auto",
+            callLane = prefs[CALL_LANE] ?: "local",
+            eyes = prefs[EYES] ?: "on",
+            eyesUrl = prefs[EYES_URL] ?: "",
+            eyesSecret = prefs[EYES_SECRET] ?: "",
+            eyesCamera = prefs[EYES_CAMERA] ?: "auto",
         )
     }
 
@@ -67,6 +87,11 @@ class SettingsStore(private val context: Context) {
             prefs[CONTINUOUS_LISTEN] = settings.continuousListen
             prefs[GLASSES] = settings.glasses
             prefs[MIRROR] = settings.binocularMirror
+            prefs[CALL_LANE] = settings.callLane
+            prefs[EYES] = settings.eyes
+            prefs[EYES_URL] = settings.eyesUrl
+            prefs[EYES_SECRET] = settings.eyesSecret
+            prefs[EYES_CAMERA] = settings.eyesCamera
         }
     }
 }

@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
  *   GET  /api/state          same shape, used as a fallback poll
  *   WS   /ws/events          kiss / blush / unprecedented / velqan / ...
  *   POST /api/voice/token    (LiveCall) the live-call door — see LiveCall.kt
+ *   POST /api/voice/token?provider=local, /api/voice/local/*  (LocalCall) his local voice lane
  *
  * Every authenticated call carries X-Vintos-Secret, exactly like the app.
  */
@@ -117,6 +118,27 @@ class VintosClient(
                     .post(payload.toString().toRequestBody(JSON_TYPE))).build()
                 http.newCall(req).execute().close()
             } catch (e: Exception) { Log.w(TAG, "post $path failed: ${e.message}") }
+        }
+    }
+
+    /** Blocking POST that returns the JSON reply, or null on a refusal. Call off the main thread. */
+    fun postForJson(path: String, payload: JSONObject): JSONObject? {
+        val req = authed(Request.Builder().url("$baseUrl$path")
+            .post(payload.toString().toRequestBody(JSON_TYPE))).build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) { Log.e(TAG, "POST $path ${resp.code}"); return null }
+            return JSONObject(text)
+        }
+    }
+
+    /** Blocking GET that returns the JSON reply, or null on a refusal. Call off the main thread. */
+    fun getForJson(path: String): JSONObject? {
+        val req = authed(Request.Builder().url("$baseUrl$path").get()).build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) { Log.w(TAG, "GET $path ${resp.code}"); return null }
+            return JSONObject(text)
         }
     }
 

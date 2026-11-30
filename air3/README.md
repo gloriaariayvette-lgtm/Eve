@@ -56,8 +56,10 @@ transparent. Only the elements emit:
 ## RayNeo X3 Pro
 
 The same app runs on RayNeo's X-series. It draws the HUD once per eye and takes the temple
-touchpad: single tap = push-to-talk, double tap = live call, triple tap = settings, swipe =
-stop speech. Set-up over adb and the full checklist are in
+touchpad: single tap = push-to-talk (a closer look in an eyes call), double tap = call,
+triple tap = settings, swipe = stop his speech. Calls use his own local voice (the house's
+Local lane) and, with the eyes relay running on the Mac, stream the camera into his native
+video service. Set-up over adb and the full checklist are in
 **[../docs/RAYNEO.md](../docs/RAYNEO.md)**.
 
 ## Controls (on the Air3)
@@ -65,8 +67,8 @@ stop speech. Set-up over adb and the full checklist are in
 | Action | Effect |
 |--------|--------|
 | Volume Up tap | toggle push-to-talk (GEMMA) |
-| Volume Up **long-press** | start / hang up a LIVE call |
-| Volume Down tap | stop current speech |
+| Volume Up **long-press** | start / hang up a call (local voice by default; Grok if Settings says so) |
+| Volume Down tap | stop his speech |
 | Volume Down long-press | settings |
 
 ## Architecture

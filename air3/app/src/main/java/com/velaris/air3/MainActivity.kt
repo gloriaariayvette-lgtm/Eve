@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.velaris.air3.eyes.EyesSession
 import com.velaris.air3.glasses.GlassesProfile
 import com.velaris.air3.glasses.TempleGestures
 import com.velaris.air3.glasses.releaseRayNeoMic
@@ -29,33 +30,37 @@ import com.velaris.air3.ui.theme.VelarisAir3Theme
 import com.velaris.air3.velaris.EmotionalState
 import com.velaris.air3.vintos.VintosClient
 import com.velaris.air3.voice.LiveCall
+import com.velaris.air3.voice.LocalCall
 import com.velaris.air3.voice.SpeechInput
 import com.velaris.air3.voice.TtsPlayer
+import com.velaris.air3.voice.WavPlayer
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Vintos Air3 — Main activity. Two doors into the same house:
+ * Vintos Air3 — Main activity. Doors into the same house:
  *
- *   GEMMA (default)  Voice In (4 mics) → SpeechRecognizer → text
+ *   GEMMA (default)  Voice In → SpeechRecognizer → text
  *                    → POST /api/avatar/chat (his full avatar-chat structure, answered by
  *                      the shim = Gemma by Gloria's cost rule) → reply on HUD → MiniMax TTS
- *   LIVE (on demand) POST /api/voice/token → Grok Realtime (voice lux, server VAD) —
- *                    the exact call the phone app makes; the house assembles his
- *                    instructions (subconscious, pressure, felt, device, WAL, ledger).
+ *   LOCAL / EYES     a call on his Local voice lane (LocalCall.kt): his native ears, local
+ *                    brain and Chatterbox voice, the phone app's Local call door for door.
+ *                    With the eyes relay set up, the camera streams into his native video
+ *                    service for the whole call and each turn carries what he sees (EYES).
+ *   LIVE             a Grok Realtime call (LiveCall.kt), when Settings > Call voice = grok.
  *
  * Controls, volume keys (INMO Air3):
- *   Volume Up tap          toggle push-to-talk (GEMMA)
- *   Volume Up long-press   start / hang up a LIVE call
- *   Volume Down tap        stop current speech
+ *   Volume Up tap          toggle push-to-talk (GEMMA); in an eyes call, take a closer look
+ *   Volume Up long-press   start / hang up a call
+ *   Volume Down tap        stop his speech
  *   Volume Down long-press settings
  *
  * Controls, temple touchpad (RayNeo X3 Pro / X2, and any pad that sends touch events):
- *   single tap             toggle push-to-talk (GEMMA)
- *   double tap             start / hang up a LIVE call
+ *   single tap             toggle push-to-talk (GEMMA); in an eyes call, take a closer look
+ *   double tap             start / hang up a call
  *   triple tap             settings
- *   swipe either way       stop current speech
+ *   swipe either way       stop his speech
  *   (long press is reserved by RayNeo's system, so it is not used)
  */
 class MainActivity : ComponentActivity() {
@@ -67,6 +72,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var ttsPlayer: TtsPlayer
     private lateinit var settingsStore: SettingsStore
     private lateinit var liveCall: LiveCall
+    private lateinit var localCall: LocalCall
+    private lateinit var voicePlayer: WavPlayer
+    private var eyesSession: EyesSession? = null
+    private var current = SettingsStore.Settings()
 
     private val statusText = mutableStateOf("initializing…")
     private val conversationText = mutableStateOf("")
@@ -81,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private val temple = TempleGestures(
         onTap = { count -> onTempleTap(count) },
-        onSwipe = { ttsPlayer.stop() },
+        onSwipe = { stopSpeech() },
     )
 
     private var isProcessing = false
@@ -90,6 +99,11 @@ class MainActivity : ComponentActivity() {
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) speechInput.initialize()
         else Toast.makeText(this, "Microphone permission required for voice", Toast.LENGTH_LONG).show()
+    }
+
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(this, "Camera permission is needed for his eyes; calling without them", Toast.LENGTH_LONG).show()
+        beginLocalCall(withEyes = granted)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +126,19 @@ class MainActivity : ComponentActivity() {
             onHerWords = { t -> partialSpeech.value = t },
         )
 
+        voicePlayer = WavPlayer(lifecycleScope)
+        localCall = LocalCall(
+            scope = lifecycleScope, house = house, player = voicePlayer,
+            onStatus = { s -> statusText.value = s },
+            onHisWords = { t -> conversationText.value = t },
+            onHerWords = { t -> partialSpeech.value = t },
+            onEnded = {
+                eyesSession?.stop(); eyesSession = null; localCall.eyes = null
+                mode.value = "GEMMA"
+                releaseRayNeoMic(this, profile.value)
+            },
+        )
+
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             speechInput.initialize()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -122,6 +149,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             settingsStore.settings.collectLatest { settings ->
+                current = settings
                 profile.value = GlassesProfile.resolve(settings.glasses)
                 mirror.value = resolveMirror(settings.binocularMirror, profile.value)
                 if (settings.isConfigured) {
@@ -180,7 +208,7 @@ class MainActivity : ComponentActivity() {
 
     /** GEMMA path: one recognized utterance → one avatar-chat turn. */
     private suspend fun handleUserSpeech(text: String) {
-        if (isProcessing || mode.value == "LIVE") return
+        if (isProcessing || mode.value != "GEMMA") return
         isProcessing = true
         statusText.value = "thinking…"; partialSpeech.value = ""
         try {
@@ -215,7 +243,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { toggleLiveCall(); return true }
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { toggleCall(); return true }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) { openSettings(); return true }
         return super.onKeyLongPress(keyCode, event)
     }
@@ -223,11 +251,11 @@ class MainActivity : ComponentActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         val shortPress = event?.isCanceled == false && (event.flags and KeyEvent.FLAG_LONG_PRESS) == 0
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-            if (shortPress && mode.value == "GEMMA") toggleListening()
+            if (shortPress) singleTap()
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (shortPress) ttsPlayer.stop()
+            if (shortPress) stopSpeech()
             return true
         }
         return super.onKeyUp(keyCode, event)
@@ -242,13 +270,15 @@ class MainActivity : ComponentActivity() {
      * Debug builds only: set up the glasses from the computer instead of typing on them.
      *   adb shell am start -n com.velaris.air3/.MainActivity \
      *     --es vintos_url http://100.72.225.119:8500 --es vintos_secret '<secret>' \
-     *     --es glasses rayneo --es binocular_mirror auto
+     *     --es glasses rayneo --es binocular_mirror auto \
+     *     --es eyes_url http://<Mac Tailscale IP>:8877 --es eyes_secret '<relay secret>'
      * Any extra left out keeps its saved value. Release builds ignore these extras, so no
      * other app on the glasses can repoint the house URL.
      */
     private fun applyConfigIntent(intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
-        val keys = listOf("vintos_url", "vintos_secret", "minimax_api_key", "minimax_voice", "glasses", "binocular_mirror")
+        val keys = listOf("vintos_url", "vintos_secret", "minimax_api_key", "minimax_voice", "glasses", "binocular_mirror",
+            "call_lane", "eyes", "eyes_url", "eyes_secret", "eyes_camera")
         if (keys.none { intent.hasExtra(it) }) return
         lifecycleScope.launch {
             val cur = settingsStore.settings.first()
@@ -260,6 +290,11 @@ class MainActivity : ComponentActivity() {
                     minimaxVoice = intent.getStringExtra("minimax_voice")?.trim() ?: cur.minimaxVoice,
                     glasses = intent.getStringExtra("glasses")?.trim() ?: cur.glasses,
                     binocularMirror = intent.getStringExtra("binocular_mirror")?.trim() ?: cur.binocularMirror,
+                    callLane = intent.getStringExtra("call_lane")?.trim() ?: cur.callLane,
+                    eyes = intent.getStringExtra("eyes")?.trim() ?: cur.eyes,
+                    eyesUrl = intent.getStringExtra("eyes_url")?.trim() ?: cur.eyesUrl,
+                    eyesSecret = intent.getStringExtra("eyes_secret")?.trim() ?: cur.eyesSecret,
+                    eyesCamera = intent.getStringExtra("eyes_camera")?.trim() ?: cur.eyesCamera,
                 )
             )
             Log.i(TAG, "settings updated from launch intent")
@@ -268,9 +303,56 @@ class MainActivity : ComponentActivity() {
 
     private fun onTempleTap(count: Int) {
         when (count) {
-            1 -> { if (mode.value == "GEMMA") toggleListening() }
-            2 -> toggleLiveCall()
+            1 -> singleTap()
+            2 -> toggleCall()
             else -> openSettings()
+        }
+    }
+
+    /** One tap: push-to-talk outside a call; a closer look while his eyes are open. */
+    private fun singleTap() {
+        val eyes = eyesSession
+        when {
+            mode.value == "GEMMA" -> toggleListening()
+            eyes != null && eyes.live -> { eyes.look(); statusText.value = "taking a closer look" }
+        }
+    }
+
+    private fun stopSpeech() {
+        ttsPlayer.stop()
+        if (localCall.active) localCall.stopVoice()
+    }
+
+    /** Start or hang up a call on the lane Settings names: his local voice (default) or Grok. */
+    private fun toggleCall() {
+        if (localCall.active) { localCall.stop(); return }
+        if (liveCall.active) { liveCall.stop(); return }
+        if (!current.isConfigured) { statusText.value = "configure in settings (URL + secret)"; return }
+        if (current.callLane == "grok") { toggleLiveCall(); return }
+        if (isListening.value) speechInput.stopListening()
+        ttsPlayer.stop(); isProcessing = false
+        conversationText.value = ""; partialSpeech.value = ""
+        mode.value = "LOCAL"
+        if (!current.eyesReady) { beginLocalCall(withEyes = false); return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            beginLocalCall(withEyes = true)
+        else cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+
+    private fun beginLocalCall(withEyes: Boolean) {
+        lifecycleScope.launch {
+            if (withEyes) {
+                statusText.value = "opening his eyes…"
+                val eyes = EyesSession(this@MainActivity, lifecycleScope, current.eyesUrl, current.eyesSecret,
+                    current.eyesCamera) { s -> runOnUiThread { statusText.value = s } }
+                if (eyes.start()) {
+                    eyesSession = eyes; localCall.eyes = eyes; mode.value = "EYES"
+                } else {
+                    localCall.eyes = null   // the call goes ahead on his voice alone; the status says why
+                    kotlinx.coroutines.delay(1500)
+                }
+            }
+            localCall.start()
         }
     }
 
@@ -297,7 +379,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         temple.cancel()
-        liveCall.stop(); speechInput.destroy(); ttsPlayer.stop(); house.disconnect()
+        liveCall.stop(); localCall.stop(); eyesSession?.stop(); voicePlayer.stop()
+        speechInput.destroy(); ttsPlayer.stop(); house.disconnect()
         releaseRayNeoMic(this, profile.value)
     }
 }

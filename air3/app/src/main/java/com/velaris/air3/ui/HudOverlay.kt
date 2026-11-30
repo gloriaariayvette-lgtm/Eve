@@ -51,7 +51,7 @@ fun HudOverlay(
     eventText: String,
     isListening: Boolean,
     isConnected: Boolean,
-    mode: String = "GEMMA",            // GEMMA (avatar-chat text turn) | LIVE (Grok realtime call)
+    mode: String = "GEMMA",            // GEMMA (avatar-chat text) | LOCAL / EYES (his local voice, eyes open) | LIVE (Grok)
     modifier: Modifier = Modifier,
 ) {
     val emotionalColor = remember(emotionalState.color) {
@@ -109,13 +109,19 @@ fun HudOverlay(
                     },
                 )
                 // Mode badge: which door the glasses are speaking through
+                val badge = when (mode) {
+                    "LIVE" -> Color(0xFFFF7043)    // Grok Realtime
+                    "EYES" -> Color(0xFFCE93D8)    // his local voice with his eyes open
+                    "LOCAL" -> Color(0xFFA5D6A7)   // his local voice
+                    else -> Color(0xFF80CBC4)      // GEMMA text turn
+                }
                 Text(
                     text = mode,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = if (mode == "LIVE") Color(0xFFFF7043) else Color(0xFF80CBC4),
+                    color = badge,
                     modifier = Modifier
-                        .border(1.dp, (if (mode == "LIVE") Color(0xFFFF7043) else Color(0xFF80CBC4)).copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                        .border(1.dp, badge.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
