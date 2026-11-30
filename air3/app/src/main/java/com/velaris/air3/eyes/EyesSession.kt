@@ -36,7 +36,7 @@ class EyesSession(
     cameraSetting: String,
     /** Ask with his camera memory (the round-5 scored recall path). Needs the service's --mamepa. */
     private val recall: Boolean,
-    /** Ask with motion tokens (V2, passed on the RunPod Nov 30). Needs the service's written --motion-reader patch. */
+    /** Ask with motion tokens. V2 passed synthetic shapes but failed real film frames (RV2, Nov 30), so leave this off; it needs the service's --motion-reader patch and a reader that passes real frames. */
     private val motion: Boolean = false,
     private val onStatus: (String) -> Unit,
 ) : CallEyes {

@@ -166,14 +166,17 @@ the bars and code are ours.
 | N4 does the sound belong to the view (new) | linear heads on his vision and audio vectors | chance (.513) | out |
 | F2 sentinel as a wake gate (Fable) | four fresh films | 1 of 5: woke on 46% of frames; false alarms 12.37 vs 11.99 | out |
 | G86 learned gaze at GPU size | 15 runs, dev seeds | 0 of 4: learned sensors bunch together (spread .04 vs random 1.09); random walk .905 beat learned .793 | out (synthetic only) |
-| V2 motion tokens (new) | a small reader (12.4 M parameters) learns 8 extra tokens from his own four frames' tokens; his mind frozen | **5 of 5**: .969 vs his eyes .715 and shuffled sham .813; reversed .953; new shapes .746 vs .684; still colours 1.00 vs 1.00 | **in, opt-in** (below) |
+| V2 motion tokens (new) | a small reader (12.4 M parameters) learns 8 extra tokens from his own four frames' tokens; his mind frozen | **5 of 5** on synthetic shapes: .969 vs his eyes .715 and shuffled sham .813; reversed .953; new shapes .746 vs .684; still colours 1.00 vs 1.00 | passed, then failed real frames (RV2); wiring kept, off |
 | N2 fovea on what changed (new) | a second, close-up image of where the frame changed, small and large objects | 3 of 4: small objects .820 vs bar .85 (his eyes .328, sham .301); large .922 vs .742 | out, a near miss: the close-up lifts small objects from .33 to .82 but not to the bar |
 | F1 difference tokens (Fable) | his own tokens for frames 2 to 4 minus the frame before, with one learned scale | 2 of 6: .723 vs bar .90 (his eyes .699, sham .711); reversed .668; new shapes .652 vs .691; still colours 1.00 vs 1.00 | out: raw token differences added almost nothing; a learned reader (V2) was needed |
+| RV2: V2 on real film frames (new) | the same scored reader, unchanged, on frames from eight CC BY films, a real object cut from another film moving over them, with and without background sway | 3 of 6: moving object .500 vs his eyes .551 (sham .402); with sway .477 vs .488; reversed .535 vs .582; still frames 1.00 vs 1.00 | out: V2 learned our synthetic pictures, not motion in real video |
 
 **Motion tokens (V2), wired opt-in.** What passed: a reader that looks at his own native tokens for
 the last four frames and writes 8 tokens in his embedding space, entered right after the newest
 frame as `Motion: <|image>…<image|>`. His mind and his frames are unchanged. It was scored on
-synthetic moving shapes, not real video, so it starts off.
+synthetic moving shapes, and on real film frames it did worse than his own eyes (RV2 above), so
+this reader is **not to be turned on**. The wiring stays, off, because a reader retrained on real
+clips (V2R) would use the same patch and file format with a new scored sha.
 
 - **Code:** `eyes/motion_tokens.py` is the reader in numpy and MLX, checked against the trained
   torch module on the pod (relative error 8e-7). `ops/patches/native-video-motion-tokens.patch` is
@@ -185,13 +188,12 @@ synthetic moving shapes, not real video, so it starts off.
   as `studio/motion_tokens.py`, and start the service with
   `--motion-reader <path>/hybrid-best.safetensors`. It loads only the scored file (sha256
   `48476652c29714c51c0b1a0582d48877ea5466c7a504e3fdbcaf1aaacb2e2006`, fp32, 49.6 MB), and its
-  MLX env needs `safetensors`. The weights are on the pod at
-  `/root/glasses-retest/results/V2/hybrid-best.safetensors` and must be copied off before the pod
-  stops. Then Settings > "Motion tokens in each look" (`eyes_motion`, off/on, default off). The relay
+  MLX env needs `safetensors`. The weights are copied to Aegis at
+  `~/duet/glasses-retest-20261130/V2/hybrid-best.safetensors` (sha checked). Then Settings > "Motion tokens in each look" (`eyes_motion`, off/on, default off). The relay
   forwards `motion_tokens` and reports it in `/eyes/health` only when the scored reader is loaded.
 - **Left out on purpose:** with fewer than four frames, when a question's view excludes one of the
   four, and when an earlier scene is recalled.
-- **Not yet known:** how it does on real video and in the live layout (question last, up to 16
+- **Known now:** it fails real video (RV2). **Not yet known** for any successor: the live layout (question last, up to 16
   frames), and the time it adds: a frame that isn't square has its centre square encoded once more
   for the reader. It needs a live check before it becomes a default.
 
