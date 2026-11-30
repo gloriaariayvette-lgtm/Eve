@@ -25,6 +25,10 @@ Two options carry the lab's passed vision work into the glasses' path:
                            (relay/g21_hook.py; needs numpy, torch and Pillow in the python that runs
                            the relay). Off unless both are given.
 
+A third passed piece needs nothing here but a field: motion tokens (eyes/motion_tokens.py, V2 on the
+RunPod Nov 30). When his service was started with the written --motion-reader patch, /eyes/health says
+motion_tokens: true and an /eyes/ask with "motion_tokens": true gets the extra motion group.
+
     EYES_RELAY_SECRET='a long random string' python3 relay/eyes_relay.py \
         --host 100.x.y.z --port 8877 \
         --upstream http://127.0.0.1:8876 --expected-sha256 <the checkpoint's sha256>
@@ -71,6 +75,7 @@ ROUTES = {
             "recent_seconds": float,
             "recall": bool,
             "recall_earlier": bool,
+            "motion_tokens": bool,
         },
     ),
     "/eyes/finish": ("/video/finish", {"session_id": str}),
@@ -88,7 +93,11 @@ ANSWER_FIELDS = (
     "frames_seen",
     "checkpoint_sha256",
     "native_video",
+    "motion_tokens",
 )
+# The motion reader that passed its bars (V2, RunPod Nov 30; eyes/motion_tokens.py). The relay reports motion
+# tokens as available only when his service says it loaded exactly this checkpoint.
+MOTION_READER_SHA256 = "48476652c29714c51c0b1a0582d48877ea5466c7a504e3fdbcaf1aaacb2e2006"
 
 
 class RelayError(Exception):
@@ -290,6 +299,7 @@ class Relay:
             "camera_mamepa": receipt.get("camera_mamepa") or None,
             "apriltags": bool(receipt.get("apriltags")),
             "g21_inpainter": self.inpainter is not None,
+            "motion_tokens": receipt.get("motion_reader") == MOTION_READER_SHA256,
         }
 
     def handle(self, route, body):

@@ -36,6 +36,7 @@ class SettingsStore(private val context: Context) {
         val EYES_SECRET = stringPreferencesKey("eyes_secret")
         val EYES_CAMERA = stringPreferencesKey("eyes_camera")      // auto | a Camera2 id
         val EYES_RECALL = stringPreferencesKey("eyes_recall")      // on | off: his camera memory in each look
+        val EYES_MOTION = stringPreferencesKey("eyes_motion")      // off | on: motion tokens in each look (opt-in)
         val VOICE_OUT = stringPreferencesKey("voice_out")          // bluetooth | glasses
     }
 
@@ -55,6 +56,7 @@ class SettingsStore(private val context: Context) {
         val eyesCamera: String = "auto",
         /** Each look asks with his camera memory (round-5 recall); needs the service started with --mamepa. */
         val eyesRecall: String = "on",
+        val eyesMotion: String = "off",
         /** Where his voice plays in a local call: Bluetooth earbuds when connected, or the glasses' speakers. */
         val voiceOut: String = "bluetooth",
     ) {
@@ -82,6 +84,7 @@ class SettingsStore(private val context: Context) {
             eyesSecret = prefs[EYES_SECRET] ?: "",
             eyesCamera = prefs[EYES_CAMERA] ?: "auto",
             eyesRecall = prefs[EYES_RECALL] ?: "on",
+            eyesMotion = prefs[EYES_MOTION] ?: "off",
             voiceOut = prefs[VOICE_OUT] ?: "bluetooth",
         )
     }
@@ -101,6 +104,7 @@ class SettingsStore(private val context: Context) {
             prefs[EYES_SECRET] = settings.eyesSecret
             prefs[EYES_CAMERA] = settings.eyesCamera
             prefs[EYES_RECALL] = settings.eyesRecall
+            prefs[EYES_MOTION] = settings.eyesMotion
             prefs[VOICE_OUT] = settings.voiceOut
         }
     }

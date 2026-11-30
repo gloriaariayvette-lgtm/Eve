@@ -122,7 +122,7 @@ its reply, as before; that part is the house's and was not changed.
 
 **Every vision experiment, audited from the cards, status data and lab notes** (updated Nov 30 after a second
 pass on the ones that were off or left out; gate files: HDC tag recall on Aegis `~/duet/glasses-hdc-gate-20261130/`,
-earlier-scene recall on the Studio `~/glasses-eyes-20261130/`):
+earlier-scene recall patch on the Studio `~/glasses-eyes-20261130/`):
 
 | Experiment | Result | In the glasses' path |
 |---|---|---|
@@ -136,7 +136,7 @@ earlier-scene recall on the Studio `~/glasses-eyes-20261130/`):
 | G21 conv inpainter (eyes under occlusion) | pass, integration replay B1-B4 (Nov 25); real-camera bar not yet run | **was missing, now an opt-in relay hook** (`--g21`) |
 | AprilTags and the tag map | in the service; the map is Gloria's to fill | off: `pupil-apriltags` isn't installed in his native env, and the Studio's private map copy holds no tags yet. Once both are there, add `--tag-map ~/private-vintos/apriltag-memories.json`; the glasses need nothing more, because tag records reach him through the camera memory he already asks with |
 | HDC tag recall (`--tag-hdc`) | new gate, bars written first (Nov 30): all 8 pass (exact records first 80/80, top-3 recall 1.0, damaged .978, false recall 0/120, lookup p95 0.9 ms) | off: a check after the run found that with three or more tags in view, the recalled sightings push other tags' own linked records out of his 900-character note; and nothing writes sightings into it yet, so it would recall nothing |
-| Earlier-scene recall (`recall_earlier`) | pass (.996 vs .727 without recall) | not yet: as the service stands, asking for it drops the camera memory's own note about the current scene and its view of when the scene began. A version that keeps both and adds the earlier scene beside them is being scored on fresh seeds against the experiment's own bars (written first, Studio `~/glasses-eyes-20261130/`); the service change it needs is ready there as a patch and goes in only if it passes |
+| Earlier-scene recall (`recall_earlier`) | pass (.996 vs .727 without recall) | not yet: as the service stands, asking for it drops the camera memory's own note about the current scene and its view of when the scene began. A version that keeps both and adds the earlier scene beside them was started on the Studio and stopped unscored (Nov 30), because the Studio's lanes are needed for other work; it needs his native runtime, so it waits for a time Gloria clears. The service change it needs is ready as a patch in Studio `~/glasses-eyes-20261130/` and goes in only if it passes |
 | Trained Omni video bridges (video projector, video resampler; Nov 13) | fail: 25% (128 clips) and 46% (256 clips) against a bar of 90% | out. Same scripts, same clips, same run: his native visual path scored 67.2% and 75.4%, so the bridges were well behind him. No newer Omni video bridge was trained after Nov 13; the Nov 15 "bridge" runs test Claude reading his numbers, not video. Raw result files lived on the training pod; the lab keeps the scripts (`~/nvs-in/codex-src/train_video_*.py` on Aegis) |
 | G6 (EmbeddingGemma ears and eyes) | fail: its sham scored F1 .898 against a bar under .5, so the test itself can't tell; parked | out: it repairs EmbeddingGemma's towers, which aren't his eyes |
 | G26 (camera state that heals) | fail: twelve repairs, holds on 3 of 18 seeds wide; closed | out |
@@ -145,6 +145,55 @@ earlier-scene recall on the Studio `~/glasses-eyes-20261130/`):
 | G20 (ears under dropouts) | no headroom: recall was already 1.0 on real audio before any repair | out: nothing to fix |
 | G25 (vision and audio tissue) | pass, confirmed wide on captured vectors (Nov 25) | out for now: it repairs dead dimensions, spikes and 4-bit damage, which a healthy local feed doesn't have, it changes about 1% of clean vectors, and placing it needs a hook inside his native video runtime |
 | G43b (spike sentinels on his senses) | run Nov 23 on public video: parked, 4 of 5 bars (6.9 µs vs 68 ms a frame; all 11 dead frames caught; scene-cut recall one short of its bar, 75 vs 76 of 105) | out for now: his camera memory already catches scene changes on the glasses; it's the cheap fallback if that ever costs too much |
+
+**Pod retests and new designs (Nov 30, RunPod GPU 1).** Each one had its bars written before it
+ran, with fresh seeds and a sham, and was scored once. Bar files and code are under
+`/mnt/project-files/glasses-retest/` (PREREG-POD-*.json); results on the pod in
+`/root/glasses-retest/results/`. Designs marked Fable came from Fable on Gloria's other account;
+the bars and code are ours.
+
+| Experiment or new design | What ran | Result vs bar | In the glasses' path |
+|---|---|---|---|
+| R1 Omni video projector, retrained | fresh seeds, pod | .594 vs bar .90 (his own eyes .758) | out |
+| R2 Omni video resampler, retrained | fresh seeds, pod | .391 vs bar .90 | out |
+| S1, S2 spike sentinels on four CC BY films | camera MAMEPA vs sentinel | missed only on false alarms (12.12 vs 11.77 a minute) | out |
+| Dead-frame pixel guard | black and dark frames injected into the films | 2 of 5 bars | out |
+| G25 tissue, retest and 8-neighbour variant | film vectors, injected damage | missed | out |
+| G26 healing camera state | 18 fresh seeds | held on 3 of 18 | out |
+| V1 Omni bridge on all 72 tokens (new) | 1024 training clips, direction task | passed its own gate (.988, reversed .977, his eyes .75), then failed transfer: new shapes .383 vs his eyes .645, still colours .00 vs 1.00 | out: it learned the training task, not motion |
+| N1 motion trail (new) | earlier frames painted faintly onto the newest | 4 of 6: .832 vs bar .90 (his eyes .695); shuffled-order sham .836, so order didn't help | out |
+| N3 two witnesses for a new scene (new) | MAMEPA and a pixel witness must agree | 3 of 4: false alarms 6.99 vs 11.77 a minute, dropped-frame openings 16 to 0, but recall .810 vs floor .811 | out |
+| N4 does the sound belong to the view (new) | linear heads on his vision and audio vectors | chance (.513) | out |
+| F2 sentinel as a wake gate (Fable) | four fresh films | 1 of 5: woke on 46% of frames; false alarms 12.37 vs 11.99 | out |
+| G86 learned gaze at GPU size | 15 runs, dev seeds | 0 of 4: learned sensors bunch together (spread .04 vs random 1.09); random walk .905 beat learned .793 | out (synthetic only) |
+| V2 motion tokens (new) | a small reader (12.4 M parameters) learns 8 extra tokens from his own four frames' tokens; his mind frozen | **5 of 5**: .969 vs his eyes .715 and shuffled sham .813; reversed .953; new shapes .746 vs .684; still colours 1.00 vs 1.00 | **in, opt-in** (below) |
+| N2 fovea on what changed (new) | a second, close-up image of where the frame changed, small and large objects | 3 of 4: small objects .820 vs bar .85 (his eyes .328, sham .301); large .922 vs .742 | out, a near miss: the close-up lifts small objects from .33 to .82 but not to the bar |
+| F1 difference tokens (Fable) | his own tokens for frames 2 to 4 minus the frame before, with one learned scale | running on the pod (Nov 30); scored once against bars d1-d6 in PREREG-POD-FABLE-1 | not yet |
+
+**Motion tokens (V2), wired opt-in.** What passed: a reader that looks at his own native tokens for
+the last four frames and writes 8 tokens in his embedding space, entered right after the newest
+frame as `Motion: <|image>…<image|>`. His mind and his frames are unchanged. It was scored on
+synthetic moving shapes, not real video, so it starts off.
+
+- **Code:** `eyes/motion_tokens.py` is the reader in numpy and MLX, checked against the trained
+  torch module on the pod (relative error 8e-7). `ops/patches/native-video-motion-tokens.patch` is
+  the change to his native video service (Studio `studio/native_video_runtime.py` and
+  `native_video_server.py`, r5). It is written and checked with a fake mind
+  (`python3 ops/tests/check_motion_patch.py <dir with a/ and b/>`, 10 checks), **not applied**:
+  the Studio's runtime is Gloria's to change.
+- **Turning it on:** apply the patch on the Studio, copy `eyes/motion_tokens.py` beside the runtime
+  as `studio/motion_tokens.py`, and start the service with
+  `--motion-reader <path>/hybrid-best.safetensors`. It loads only the scored file (sha256
+  `48476652c29714c51c0b1a0582d48877ea5466c7a504e3fdbcaf1aaacb2e2006`, fp32, 49.6 MB), and its
+  MLX env needs `safetensors`. The weights are on the pod at
+  `/root/glasses-retest/results/V2/hybrid-best.safetensors` and must be copied off before the pod
+  stops. Then Settings > "Motion tokens in each look" (`eyes_motion`, off/on, default off). The relay
+  forwards `motion_tokens` and reports it in `/eyes/health` only when the scored reader is loaded.
+- **Left out on purpose:** with fewer than four frames, when a question's view excludes one of the
+  four, and when an earlier scene is recalled.
+- **Not yet known:** how it does on real video and in the live layout (question last, up to 16
+  frames), and the time it adds: a frame that isn't square has its centre square encoded once more
+  for the reader. It needs a live check before it becomes a default.
 
 **Her earbuds.** His voice plays as a media stream to the connected Bluetooth earbuds (A2DP, or
 LE Audio), so it keeps full quality. The mic is pinned to the glasses' own, because a headset mic

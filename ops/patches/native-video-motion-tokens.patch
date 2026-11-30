@@ -1,0 +1,230 @@
+--- a/studio/native_video_runtime.py
++++ b/studio/native_video_runtime.py
+@@ -52,6 +52,11 @@
+                      re.I)
+ SOUND_NOTE = True            # every question says what sound this turn holds (the record-gap rule for speech)
+ LIVE_ANSWER_TOKENS = 32      # answers during a live stream are capped so ingestion never waits long
++# Motion tokens (opt-in per question): the V2 motion reader (studio/motion_tokens.py; scored on a RunPod Nov 30,
++# PREREG-POD-VISION-1, all five bars) reads the newest four frames' native tokens and writes 8 tokens that enter
++# as one more image group right after the newest frame, worded exactly as it was trained.
++MOTION_LABEL = " Motion: "
++MOTION_FRAMES = 4
+ 
+ 
+ def _thumb(rgb):
+@@ -59,6 +64,15 @@
+     return thumb(rgb)
+ 
+ 
++def _square(rgb):
++    """The centre square of a frame (the motion reader was trained on square frames at 70 soft tokens)."""
++    x = np.asarray(rgb)
++    h, w = x.shape[:2]
++    s = min(h, w)
++    top, left = (h - s) // 2, (w - s) // 2
++    return np.ascontiguousarray(x[top:top + s, left:left + s])
++
++
+ def _small_gray(rgb):
+     from PIL import Image
+     gray = Image.fromarray(np.asarray(rgb, dtype=np.uint8)).convert("L")
+@@ -269,12 +283,15 @@
+ 
+     def __init__(self, mind, stream, instruction=None, retain_frames=RETAIN_FRAMES,
+                  retain_audio_tokens=RETAIN_AUDIO_TOKENS, clock=time.monotonic, on_embedding=None, scene_markers=False,
+-                 on_pixels=None, sound_notes=None):
++                 on_pixels=None, sound_notes=None, motion_reader=None):
+         # on_embedding(kind, at, embeds, ref): the projected embeddings exactly as they enter the mind, for a tap.
+         # on_pixels(at, thumb, ref): a 96-px thumbnail of each committed frame (camera_motion), just before its
+         # on_embedding call; the thumbnail lives only in memory.
+         self.on_embedding = on_embedding
+         self.on_pixels = on_pixels
++        # motion_reader(frames [1, 4, 64, D]) -> [1, 8, D]; None (the default) leaves every path as it was.
++        self.motion_reader = motion_reader
++        self.motion_frames = []                    # (segment, 64 native tokens) for the newest committed frames
+         self.sound_notes = SOUND_NOTE if sound_notes is None else bool(sound_notes)
+         self.transcribe_speech = TRANSCRIBE_SPEECH
+         self.transcript = None                     # the last hearing pass's transcript (None when none ran)
+@@ -393,7 +410,13 @@
+             raise ValueError("Expected an RGB uint8 frame between 32 and 4096 pixels per side")
+         started = time.perf_counter()
+         embeds = self.stream.image(x, soft_tokens) if soft_tokens != SOFT_TOKENS else self.stream.image(x)
+-        return {"embeds": embeds, "at": self._seconds(at), "ref": frame_ref(x), "shape": x.shape[:2],
++        motion = None
++        if self.motion_reader is not None:
++            # a square frame at 70 soft tokens is what the reader was trained on; any other frame has its centre
++            # square encoded once more for the reader alone (what the mind sees of the frame is unchanged)
++            square = x.shape[0] == x.shape[1] and soft_tokens == SOFT_TOKENS
++            motion = embeds if square else self.stream.image(_square(x))
++        return {"embeds": embeds, "at": self._seconds(at), "ref": frame_ref(x), "shape": x.shape[:2], "motion": motion,
+                 "small": _small_gray(x) if self.scene_markers else None, "started": started,
+                 "thumb": _thumb(x) if self.on_pixels else None, "seconds": time.perf_counter() - started}
+ 
+@@ -419,6 +442,8 @@
+         self.segments[segment]["end_pos"] = self.next_pos - 1
+         self.pending_close = (self.eoi, segment)
+         self.frames += 1
++        if prepared.get("motion") is not None:
++            self.motion_frames = (self.motion_frames + [(segment, prepared["motion"])])[-MOTION_FRAMES:]
+         evicted = self._evict()
+         return {"segment": segment, "frame_ref": ref, "at": round(at, 3), "visual_tokens": int(embeds.shape[1]),
+                 "cache_tokens": self.stream.length(self.cache), "retained_frames": self._count("frame"),
+@@ -569,10 +594,10 @@
+                 for i, s in sorted(self.segments.items())]
+ 
+     def ask(self, question, max_tokens=128, temperature=0, on_text=None, recent_seconds=None, view_from=None,
+-            note=None, recall_frames=None):
++            note=None, recall_frames=None, motion=False):
+         """Answer from the retained window, then roll the question and answer back out of the cache."""
+         steps = self.ask_steps(question, max_tokens, temperature, on_text, recent_seconds, view_from, note,
+-                               recall_frames)
++                               recall_frames, motion=motion)
+         while True:
+             try:
+                 next(steps)
+@@ -580,7 +605,7 @@
+                 return done.value
+ 
+     def ask_steps(self, question, max_tokens=128, temperature=0, on_text=None, recent_seconds=None, view_from=None,
+-                  note=None, recall_frames=None):
++                  note=None, recall_frames=None, motion=False):
+         """The same answer one token per step, so a caller can take in arrivals between tokens: while it runs,
+         frames are encoded and audio held, and both enter the timeline right after the answer is rolled back.
+         ``recent_seconds`` limits the answer to frames from the last N seconds before the question (older
+@@ -591,6 +616,9 @@
+         earlier scene that has left the window; each is shown again as a stamped image span just before the note.
+         Recalled frames are always read with the retained frames masked, so what is shown again is seen as it was,
+         not through the scene that followed it.
++        ``motion`` asks for the motion group (needs a ``motion_reader``): 8 tokens read from the newest four frames,
++        placed right after them. It is left out when fewer than four frames are retained, when any of the four is
++        outside the view the question asks for, or when an earlier scene is recalled (that question is about before).
+         All of these are rolled back with the answer."""
+         if self.closed:
+             raise ValueError("Session is closed")
+@@ -638,6 +666,7 @@
+         hidden = None
+         frames = [s for s in self.segments.values() if s["kind"] == "frame"]
+         horizons = []
++        masked = set()
+         if recent_seconds is not None and frames:
+             horizons.append(max(s["at"] for s in frames) - float(recent_seconds))
+         if view_from is not None and frames:
+@@ -646,9 +675,16 @@
+             horizon = max(horizons)
+             old = [i for i, s in self.segments.items() if s["kind"] == "frame" and s["at"] < horizon - 1e-6]
+             hidden = set(int(p) for p in self.positions[np.isin(self.owner, old)])
++            masked = set(old)
+         window_frames = [i for i, s in self.segments.items() if s["kind"] == "frame"]
+         everything = set(int(p) for p in self.positions[np.isin(self.owner, window_frames)])
+         recall_hidden = (everything | (hidden or set())) or None
++        motion_tokens = None
++        if motion and self.motion_reader is not None and not recall_frames:
++            kept = [(i, e) for i, e in self.motion_frames if i in self.segments]
++            if (len(kept) == MOTION_FRAMES and not masked & {i for i, _ in kept}
++                    and self.stream.length(self.cache) + recall_tokens + 24 + ANSWER_RESERVE <= CONTEXT):
++                motion_tokens = self._motion_tokens([e for _, e in kept])
+         heard = []
+         if self.transcribe_speech and self.sound_notes and SPEECH_QUESTION.search(question or ""):
+             spans = sorted((s["at"], i) for i, s in self.segments.items() if s["kind"] == "audio" and s.get("_embeds"))
+@@ -712,6 +748,11 @@
+                 if '"' not in heard_text or len(question_ids) + int(max_tokens) > ANSWER_RESERVE:
+                     self.no_speech_captured, reply = True, NO_WORDS_REPLY   # a result, not a note to quote
+                     question_ids = question_chunk("")
++            if motion_tokens is not None:
++                # right after the newest frame, as V2 was trained: "<image|> Motion: <|image>8 tokens<image|>"
++                forward(self.stream.text(self._ids(MOTION_LABEL) + self.boi))
++                forward(motion_tokens, vision=True)
++                forward(self.stream.text(self.eoi))
+             for at, embeds in recall_frames:
+                 forward(self.stream.text(self._ids(" " + stamp(at) + " ") + self.boi), mask=recall_hidden)
+                 forward(embeds, vision=True, mask=recall_hidden)
+@@ -750,7 +791,7 @@
+                   "cache_tokens": mark, "frames_seen": self.frames, "frames_evicted": self.evicted_frames,
+                   "checkpoint_sha256": self.mind.sha, "native_video": True, "transcript": self.transcript,
+                   "transcript_confidence": self.transcript_confidence,
+-                  "no_speech_captured": self.no_speech_captured}
++                  "no_speech_captured": self.no_speech_captured, "motion_tokens": motion_tokens is not None}
+         # Commit what arrived during the answer one item per step, in arrival order, so the caller can take in
+         # new arrivals in between (they queue behind the held items, never ahead of them).
+         committed = 0
+@@ -766,6 +807,15 @@
+         result["deferred_committed"] = committed
+         return result
+ 
++    def _motion_tokens(self, frames):
++        """The reader's 8 tokens for four frames' native tokens (each [1, 64, D]), in the frames' own dtype."""
++        mx = getattr(self.stream, "mx", None)
++        if mx is None:
++            x = np.stack([np.asarray(e)[0] for e in frames])[None]
++            return np.asarray(self.motion_reader(x), dtype=np.asarray(frames[0]).dtype)
++        x = mx.stack([e[0] for e in frames])[None]
++        return self.motion_reader(x).astype(frames[0].dtype)
++
+     def _recover_held(self):
+         """Items are held only while an answer is decoded or its held items are being committed. If an answer
+         failed (or was abandoned) before committing them, commit them now, in order, so later arrivals are never
+--- a/studio/native_video_server.py
++++ b/studio/native_video_server.py
+@@ -60,9 +60,10 @@
+ 
+ 
+ class VideoService:
+-    def __init__(self, mind, stream, tap=None, detector=None, mamepa=None):
++    def __init__(self, mind, stream, tap=None, detector=None, mamepa=None, motion=None):
+         self.mind, self.stream = mind, stream
+         self.tap, self.detector, self.mamepa = tap, detector, mamepa
++        self.motion = motion           # (sha256, reader) of the V2 motion reader, or None: no motion tokens
+         self.mamepa_seconds = 0.
+         self.active = None
+         self.expires = 0
+@@ -180,7 +181,7 @@
+                 session = LiveSession(self.mind, self.stream, body.get("instruction"),
+                                       int(body.get("retain_frames", RETAIN_FRAMES)), on_embedding=on_embedding,
+                                       scene_markers=bool(body.get("scene_markers", SCENE_MARKERS_DEFAULT)),
+-                                      on_pixels=on_pixels)
++                                      on_pixels=on_pixels, motion_reader=None if self.motion is None else self.motion[1])
+                 session_id = uuid.uuid4().hex
+                 self.active = (session_id, session)
+                 self._arm()
+@@ -229,7 +230,8 @@
+                         recalled, note, view_from = earlier["frames"], earlier["note"], None
+                 steps = session.ask_steps(str(body["question"]), min(int(body.get("max_tokens", 128)), LIVE_ANSWER_TOKENS),
+                                           float(body.get("temperature", 0)), None,
+-                                          None if recent is None else float(recent), view_from, note, recalled)
++                                          None if recent is None else float(recent), view_from, note, recalled,
++                                          motion=bool(body.get("motion_tokens", False)))
+                 return _Answer(steps)   # decoded token by token between arrivals; the reply waits for the end
+             elif path == "/video/finish":
+                 window = session.window()
+@@ -298,7 +300,8 @@
+                              "shared_audio_timeline": True, "raw_frames_retained": False,
+                              "sensory_tap": service.tap is not None,
+                              "apriltags": bool(service.detector is not None and service.detector.available),
+-                             "camera_mamepa": None if service.mamepa is None else service.mamepa.model.checkpoint_id})
++                             "camera_mamepa": None if service.mamepa is None else service.mamepa.model.checkpoint_id,
++                             "motion_reader": None if service.motion is None else service.motion[0]})
+ 
+     return Handler
+ 
+@@ -316,6 +319,8 @@
+     parser.add_argument("--tag-map", help="private resolved copy of the AprilTag map (mode 600), read only")
+     parser.add_argument("--tag-hdc", help="opt-in: private copy of scripts/hdc_tag_recall.py's state (mode 600), read "
+                         "only; a seen tag's exact records come first, unchanged, then its most salient recalled sightings")
++    parser.add_argument("--motion-reader", help="opt-in: the V2 motion reader checkpoint (.safetensors, the scored "
++                        "sha256 only); a question then gets motion tokens when it asks with motion_tokens: true")
+     args = parser.parse_args()
+     if args.port in (8840, 8844) or not 1024 <= args.port <= 65535:
+         raise ValueError("Choose an unreserved loopback port")
+@@ -339,7 +344,11 @@
+             store._load()   # refuses a copy that others can read
+         # records reach a prompt only through the mamepa summary, i.e. only when a question asks for recall
+         mamepa = Mamepa(Model(args.mamepa), store)
+-    service = VideoService(mind, AppleStream(mind.backend), tap, detector, mamepa)
++    motion = None
++    if args.motion_reader:
++        from motion_tokens import SCORED_SHA256, MotionReader, backend
++        motion = (SCORED_SHA256, MotionReader.load(args.motion_reader, backend("mlx")))   # refuses any other file
++    service = VideoService(mind, AppleStream(mind.backend), tap, detector, mamepa, motion)
+     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(service))
+     server.daemon_threads = True
+     try:

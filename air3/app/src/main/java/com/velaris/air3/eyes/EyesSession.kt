@@ -36,6 +36,8 @@ class EyesSession(
     cameraSetting: String,
     /** Ask with his camera memory (the round-5 scored recall path). Needs the service's --mamepa. */
     private val recall: Boolean,
+    /** Ask with motion tokens (V2, passed on the RunPod Nov 30). Needs the service's written --motion-reader patch. */
+    private val motion: Boolean = false,
     private val onStatus: (String) -> Unit,
 ) : CallEyes {
 
@@ -75,6 +77,8 @@ class EyesSession(
     @Volatile var live = false; private set
     /** True when the service runs his camera memory and the setting asks for it. */
     @Volatile var memory = false; private set
+    /** True when the service runs the scored motion reader and the setting asks for it. */
+    @Volatile var motionTokens = false; private set
 
     /** Verify the relay and the checkpoint, open the stream, start the camera. False if anything refused. */
     suspend fun start(): Boolean = withContext(Dispatchers.IO) {
@@ -83,6 +87,8 @@ class EyesSession(
             if (!h.optBoolean("checkpoint_verified")) { status("eyes: checkpoint not verified"); return@withContext false }
             memory = recall && !h.isNull("camera_mamepa") && h.optString("camera_mamepa").isNotBlank()
             if (recall && !memory) Log.w(TAG, "camera memory is not running on the service; asking without recall")
+            motionTokens = motion && h.optBoolean("motion_tokens", false)
+            if (motion && !motionTokens) Log.w(TAG, "the motion reader is not running on the service; asking without it")
             client.start(FEED)
             startedAtMs = SystemClock.elapsedRealtime()
             live = true
@@ -193,7 +199,7 @@ class EyesSession(
                 val now = at(SystemClock.elapsedRealtime())
                 val window = if (memory) null else ((now - (began ?: now)) + 4.0).coerceIn(6.0, 40.0)
                 try {
-                    toSenses(client.ask(SIGHT_QUESTION, ANSWER_TOKENS, window, recall = memory))
+                    toSenses(client.ask(SIGHT_QUESTION, ANSWER_TOKENS, window, recall = memory, motion = motionTokens))
                 } catch (e: EyesError) {
                     Log.w(TAG, "ask: ${e.status} ${e.message}"); null
                 }

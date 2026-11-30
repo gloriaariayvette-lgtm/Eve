@@ -63,6 +63,7 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
     var eyesUrl by remember(currentSettings) { mutableStateOf(currentSettings.eyesUrl) }
     var eyesSecret by remember(currentSettings) { mutableStateOf(currentSettings.eyesSecret) }
     var eyesRecall by remember(currentSettings) { mutableStateOf(currentSettings.eyesRecall) }
+    var eyesMotion by remember(currentSettings) { mutableStateOf(currentSettings.eyesMotion) }
     var voiceOut by remember(currentSettings) { mutableStateOf(currentSettings.voiceOut) }
 
     Box(
@@ -206,6 +207,16 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text("Motion tokens in each look", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                OutlinedButton(onClick = { eyesMotion = cycle(eyesMotion, listOf("off", "on")) }) {
+                    Text(eyesMotion, color = Color.White)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text("His voice plays on", style = MaterialTheme.typography.bodyLarge, color = Color.White)
                 OutlinedButton(onClick = { voiceOut = cycle(voiceOut, listOf("bluetooth", "glasses")) }) {
                     Text(voiceOut, color = Color.White)
@@ -251,6 +262,7 @@ private fun SettingsScreen(store: SettingsStore, onDone: () -> Unit) {
                                 eyesUrl = eyesUrl.trim(),
                                 eyesSecret = eyesSecret.trim(),
                                 eyesRecall = eyesRecall,
+                                eyesMotion = eyesMotion,
                                 voiceOut = voiceOut,
                             )
                         )

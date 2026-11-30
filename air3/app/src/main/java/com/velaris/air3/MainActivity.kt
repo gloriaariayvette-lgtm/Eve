@@ -276,14 +276,14 @@ class MainActivity : ComponentActivity() {
      *     --es vintos_url http://100.72.225.119:8500 --es vintos_secret '<secret>' \
      *     --es glasses rayneo --es binocular_mirror auto \
      *     --es eyes_url http://<Mac Tailscale IP>:8877 --es eyes_secret '<relay secret>' \
-     *     --es eyes_recall on --es voice_out bluetooth
+     *     --es eyes_recall on --es eyes_motion off --es voice_out bluetooth
      * Any extra left out keeps its saved value. Release builds ignore these extras, so no
      * other app on the glasses can repoint the house URL.
      */
     private fun applyConfigIntent(intent: Intent?) {
         if (!BuildConfig.DEBUG || intent == null) return
         val keys = listOf("vintos_url", "vintos_secret", "minimax_api_key", "minimax_voice", "glasses", "binocular_mirror",
-            "call_lane", "eyes", "eyes_url", "eyes_secret", "eyes_camera", "eyes_recall", "voice_out")
+            "call_lane", "eyes", "eyes_url", "eyes_secret", "eyes_camera", "eyes_recall", "eyes_motion", "voice_out")
         if (keys.none { intent.hasExtra(it) }) return
         lifecycleScope.launch {
             val cur = settingsStore.settings.first()
@@ -301,6 +301,7 @@ class MainActivity : ComponentActivity() {
                     eyesSecret = intent.getStringExtra("eyes_secret")?.trim() ?: cur.eyesSecret,
                     eyesCamera = intent.getStringExtra("eyes_camera")?.trim() ?: cur.eyesCamera,
                     eyesRecall = intent.getStringExtra("eyes_recall")?.trim() ?: cur.eyesRecall,
+                    eyesMotion = intent.getStringExtra("eyes_motion")?.trim() ?: cur.eyesMotion,
                     voiceOut = intent.getStringExtra("voice_out")?.trim() ?: cur.voiceOut,
                 )
             )
@@ -351,7 +352,8 @@ class MainActivity : ComponentActivity() {
             if (withEyes) {
                 statusText.value = "opening his eyes…"
                 val eyes = EyesSession(this@MainActivity, lifecycleScope, current.eyesUrl, current.eyesSecret,
-                    current.eyesCamera, recall = current.eyesRecall == "on") { s -> runOnUiThread { statusText.value = s } }
+                    current.eyesCamera, recall = current.eyesRecall == "on",
+                    motion = current.eyesMotion == "on") { s -> runOnUiThread { statusText.value = s } }
                 if (eyes.start()) {
                     eyesSession = eyes; localCall.eyes = eyes; mode.value = "EYES"
                 } else {

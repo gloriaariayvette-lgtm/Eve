@@ -45,8 +45,9 @@ def tiny_png():
 class FakeService:
     """Stand-in for the native video service; records what reached it."""
 
-    def __init__(self, sha=SHA, answer_sha=SHA, mamepa=None):
+    def __init__(self, sha=SHA, answer_sha=SHA, mamepa=None, motion_reader=None):
         self.sha, self.answer_sha, self.mamepa = sha, answer_sha, mamepa
+        self.motion_reader = motion_reader
         self.received = []
         self.active = None
         fake = self
@@ -74,6 +75,7 @@ class FakeService:
                             "shared_audio_timeline": True,
                             "raw_frames_retained": False,
                             "camera_mamepa": fake.mamepa,
+                            "motion_reader": fake.motion_reader,
                         },
                     )
                 self.reply(404, {"error": "Unknown endpoint"})
@@ -350,6 +352,35 @@ def test_camera_memory_reported_and_recall_forwarded():
         assert fake.received[-1][1]["recall"] is True
     finally:
         server.shutdown(), server.server_close(), fake.close()
+
+
+def test_motion_tokens_reported_and_forwarded():
+    fake = FakeService(motion_reader=eyes_relay.MOTION_READER_SHA256)
+    server, url = relay_on(fake)
+    try:
+        status, health = call(url, "/eyes/health")
+        assert status == 200 and health["motion_tokens"] is True
+        sid = call(url, "/eyes/start", {"feed": "rayneo-x3-pro"})[1]["session_id"]
+        status, _ = call(
+            url,
+            "/eyes/ask",
+            {"session_id": sid, "question": "Which way is it moving?", "motion_tokens": True},
+        )
+        assert status == 200 and fake.received[-1][1]["motion_tokens"] is True
+        status, body = call(url, "/eyes/ask", {"session_id": sid, "question": "x", "motion_tokens": "yes"})
+        assert status == 400 and "motion_tokens" in body["error"]
+    finally:
+        server.shutdown(), server.server_close(), fake.close()
+
+
+def test_motion_tokens_off_unless_the_scored_reader_runs():
+    for reader in (None, "0" * 64):
+        fake = FakeService(motion_reader=reader)
+        server, url = relay_on(fake)
+        try:
+            assert call(url, "/eyes/health")[1]["motion_tokens"] is False
+        finally:
+            server.shutdown(), server.server_close(), fake.close()
 
 
 def test_g21_repairs_only_frames_it_touches():

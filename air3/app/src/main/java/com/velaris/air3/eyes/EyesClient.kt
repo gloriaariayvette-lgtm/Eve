@@ -65,10 +65,12 @@ class EyesClient(baseUrl: String, private val secret: String) {
         call("/eyes/audio", JSONObject().put("session_id", sid()).put("at", at)
             .put("audio", Base64.encodeToString(pcm16k, Base64.NO_WRAP)))
 
-    fun ask(question: String, maxTokens: Int, recentSeconds: Double?, recall: Boolean = false): JSONObject {
+    fun ask(question: String, maxTokens: Int, recentSeconds: Double?, recall: Boolean = false,
+            motion: Boolean = false): JSONObject {
         val body = JSONObject().put("session_id", sid()).put("question", question).put("max_tokens", maxTokens)
         if (recentSeconds != null) body.put("recent_seconds", recentSeconds)
         if (recall) body.put("recall", true)
+        if (motion) body.put("motion_tokens", true)
         return call("/eyes/ask", body)
     }
 
