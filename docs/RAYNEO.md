@@ -120,7 +120,9 @@ and says honestly when there were no words. What his ears heard and what his eye
 into the turn's framing. The house's Local lane still hears the same turn with its own ears for
 its reply, as before; that part is the house's and was not changed.
 
-**Every vision experiment, audited from the cards, status data and lab notes:**
+**Every vision experiment, audited from the cards, status data and lab notes** (updated Nov 30 after a second
+pass on the ones that were off or left out; gate files: HDC tag recall on Aegis `~/duet/glasses-hdc-gate-20261130/`,
+earlier-scene recall on the Studio `~/glasses-eyes-20261130/`):
 
 | Experiment | Result | In the glasses' path |
 |---|---|---|
@@ -132,14 +134,17 @@ its reply, as before; that part is the house's and was not changed.
 | Text parity and vision battery | pass | in |
 | Camera memory (camera mamepa + motion organ) | pass in video rounds 1-5 (recall .996 vs .727); the two Nov 13 preregs failed | **was missing, now in**: recall on every look; the relay can require the checkpoint |
 | G21 conv inpainter (eyes under occlusion) | pass, integration replay B1-B4 (Nov 25); real-camera bar not yet run | **was missing, now an opt-in relay hook** (`--g21`) |
-| AprilTags and tag memory | in the service, no scored gate | off: needs `pupil-apriltags` installed and a tag map |
-| HDC tag recall | no scored gate found | left off |
-| Earlier-scene recall (`recall_earlier`) | pass | left out: it swaps the current view for an earlier scene, so it only suits "what was there before" questions, which the glasses can't know ahead of the ask |
-| Trained Omni video bridges | fail (25% / 46%) | left out |
-| G6, G26, G36, G86 | fail / parked / withdrawn / closed | left out |
-| G20 | audio, off with evidence | left out |
-| G25 | stand-in vectors only, a lab-organ health rule | left out (no live runtime) |
-| G43b spike sentinels on senses | never run | left out |
+| AprilTags and the tag map | in the service; the map is Gloria's to fill | off: `pupil-apriltags` isn't installed in his native env, and the Studio's private map copy holds no tags yet. Once both are there, add `--tag-map ~/private-vintos/apriltag-memories.json`; the glasses need nothing more, because tag records reach him through the camera memory he already asks with |
+| HDC tag recall (`--tag-hdc`) | new gate, bars written first (Nov 30): all 8 pass (exact records first 80/80, top-3 recall 1.0, damaged .978, false recall 0/120, lookup p95 0.9 ms) | off: a check after the run found that with three or more tags in view, the recalled sightings push other tags' own linked records out of his 900-character note; and nothing writes sightings into it yet, so it would recall nothing |
+| Earlier-scene recall (`recall_earlier`) | pass (.996 vs .727 without recall) | not yet: as the service stands, asking for it drops the camera memory's own note about the current scene and its view of when the scene began. A version that keeps both and adds the earlier scene beside them is being scored on fresh seeds against the experiment's own bars (written first, Studio `~/glasses-eyes-20261130/`); the service change it needs is ready there as a patch and goes in only if it passes |
+| Trained Omni video bridges | fail (25% / 46%) | out: his native visual path already scores 67% / 75% on the same test, so a better bridge would only catch up |
+| G6 (EmbeddingGemma ears and eyes) | fail: its sham scored F1 .898 against a bar under .5, so the test itself can't tell; parked | out: it repairs EmbeddingGemma's towers, which aren't his eyes |
+| G26 (camera state that heals) | fail: twelve repairs, holds on 3 of 18 seeds wide; closed | out |
+| G36 (bridge that heals) | withdrawn by Gloria on Nov 19 | out |
+| G86 (cells that move their sensors) | fail: rounds 3 to 9, a random walk beat every learned gaze; closed | out |
+| G20 (ears under dropouts) | no headroom: recall was already 1.0 on real audio before any repair | out: nothing to fix |
+| G25 (vision and audio tissue) | pass, confirmed wide on captured vectors (Nov 25) | out for now: it repairs dead dimensions, spikes and 4-bit damage, which a healthy local feed doesn't have, it changes about 1% of clean vectors, and placing it needs a hook inside his native video runtime |
+| G43b (spike sentinels on his senses) | never run | out: it's an alerting test for house sensors; on the glasses, scene changes are already caught by his camera memory, which passed |
 
 **Her earbuds.** His voice plays as a media stream to the connected Bluetooth earbuds (A2DP, or
 LE Audio), so it keeps full quality. The mic is pinned to the glasses' own, because a headset mic
