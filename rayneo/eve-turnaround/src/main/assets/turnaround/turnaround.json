@@ -1,0 +1,196 @@
+{
+ "source": "turnaround-images26-20261203 (Images 2.6), cut out with BiRefNet-general",
+ "angleConvention": "camera clockwise from above, 0 = front, 90 = his right side",
+ "views": [
+  {
+   "file": "turn_000.png",
+   "angle": 0,
+   "frame": "00",
+   "frameWidth": 297,
+   "frameHeight": 681,
+   "headTop": 13,
+   "footBottom": 667,
+   "footCenterX": 147.5
+  },
+  {
+   "file": "turn_015.png",
+   "angle": 15,
+   "frame": "01",
+   "frameWidth": 271,
+   "frameHeight": 686,
+   "headTop": 13,
+   "footBottom": 672,
+   "footCenterX": 123.3
+  },
+  {
+   "file": "turn_030.png",
+   "angle": 30,
+   "frame": "02",
+   "frameWidth": 252,
+   "frameHeight": 691,
+   "headTop": 13,
+   "footBottom": 677,
+   "footCenterX": 104.4
+  },
+  {
+   "file": "turn_045.png",
+   "angle": 45,
+   "frame": "03",
+   "frameWidth": 251,
+   "frameHeight": 684,
+   "headTop": 13,
+   "footBottom": 670,
+   "footCenterX": 105.1
+  },
+  {
+   "file": "turn_060.png",
+   "angle": 60,
+   "frame": "04",
+   "frameWidth": 224,
+   "frameHeight": 686,
+   "headTop": 13,
+   "footBottom": 672,
+   "footCenterX": 97.3
+  },
+  {
+   "file": "turn_075.png",
+   "angle": 75,
+   "frame": "05",
+   "frameWidth": 234,
+   "frameHeight": 688,
+   "headTop": 13,
+   "footBottom": 674,
+   "footCenterX": 104.5
+  },
+  {
+   "file": "turn_090.png",
+   "angle": 90,
+   "frame": "06",
+   "frameWidth": 145,
+   "frameHeight": 662,
+   "headTop": 12,
+   "footBottom": 649,
+   "footCenterX": 80.8
+  },
+  {
+   "file": "turn_105.png",
+   "angle": 105,
+   "frame": "07",
+   "frameWidth": 236,
+   "frameHeight": 674,
+   "headTop": 12,
+   "footBottom": 661,
+   "footCenterX": 133.7
+  },
+  {
+   "file": "turn_135.png",
+   "angle": 135,
+   "frame": "09",
+   "frameWidth": 214,
+   "frameHeight": 689,
+   "headTop": 13,
+   "footBottom": 675,
+   "footCenterX": 130.0
+  },
+  {
+   "file": "turn_150.png",
+   "angle": 150,
+   "frame": "10",
+   "frameWidth": 252,
+   "frameHeight": 683,
+   "headTop": 13,
+   "footBottom": 669,
+   "footCenterX": 145.0
+  },
+  {
+   "file": "turn_165.png",
+   "angle": 165,
+   "frame": "11",
+   "frameWidth": 247,
+   "frameHeight": 680,
+   "headTop": 13,
+   "footBottom": 666,
+   "footCenterX": 128.9
+  },
+  {
+   "file": "turn_180.png",
+   "angle": 180,
+   "frame": "12",
+   "frameWidth": 291,
+   "frameHeight": 683,
+   "headTop": 13,
+   "footBottom": 669,
+   "footCenterX": 145.5
+  },
+  {
+   "file": "turn_195.png",
+   "angle": 195,
+   "frame": "13",
+   "frameWidth": 234,
+   "frameHeight": 684,
+   "headTop": 13,
+   "footBottom": 670,
+   "footCenterX": 101.8
+  },
+  {
+   "file": "turn_210.png",
+   "angle": 210,
+   "frame": "14",
+   "frameWidth": 241,
+   "frameHeight": 686,
+   "headTop": 13,
+   "footBottom": 672,
+   "footCenterX": 101.9
+  },
+  {
+   "file": "turn_225.png",
+   "angle": 225,
+   "frame": "15",
+   "frameWidth": 242,
+   "frameHeight": 683,
+   "headTop": 13,
+   "footBottom": 669,
+   "footCenterX": 102.7
+  },
+  {
+   "file": "turn_270.png",
+   "angle": 270,
+   "frame": "18",
+   "frameWidth": 154,
+   "frameHeight": 686,
+   "headTop": 13,
+   "footBottom": 672,
+   "footCenterX": 73.2
+  },
+  {
+   "file": "turn_315.png",
+   "angle": 315,
+   "frame": "21",
+   "frameWidth": 268,
+   "frameHeight": 683,
+   "headTop": 13,
+   "footBottom": 669,
+   "footCenterX": 146.9
+  },
+  {
+   "file": "turn_330.png",
+   "angle": 330,
+   "frame": "22",
+   "frameWidth": 263,
+   "frameHeight": 685,
+   "headTop": 13,
+   "footBottom": 671,
+   "footCenterX": 146.6
+  },
+  {
+   "file": "turn_345.png",
+   "angle": 345,
+   "frame": "23",
+   "frameWidth": 274,
+   "frameHeight": 682,
+   "headTop": 13,
+   "footBottom": 668,
+   "footCenterX": 144.6
+  }
+ ]
+}
